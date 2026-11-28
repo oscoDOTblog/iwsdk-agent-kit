@@ -23,3 +23,7 @@ This is not an OS sandbox: a model with terminal access can invoke other provide
 Usage reports inspect local model logs already stored in the batch directory. They never send logs to another service or expose subscription balances. `agents:usage --json` includes provider, model identifier, attempt metadata and numeric metrics, but not raw prompts. CLI versions may not expose these metrics; missing data is unknown.
 
 The cache audit reads user and project Claude settings, Markdown skills and MCP config, but emits only file paths, line numbers and heuristic findings. It must not print credentials, endpoint values or raw settings. Do not weaken security permissions to chase cache hits. `agents:review-prompt` writes an isolated review assignment and does not execute a paid provider; manual review remains mandatory.
+
+## Shared runtime and delegation
+
+Use the [cooperative runtime guard](runtime-guard.md) for all browser/XR mutations. Worktrees and ports do not isolate the runtime. Raw commands can bypass it. Delegation is off by default; the runner blocks plan/start/conduct independently of provider approval. Native harness restrictions are instructional, not a process sandbox.

@@ -2,7 +2,7 @@
 
 A reusable, project-aware multi-agent development workflow for Meta IWSDK projects. Run **Codex**, **Claude Code**, **OpenCode**, or **Meta Muse Code** independently. Feature workers use isolated Git worktrees, with explicit review and integration gates.
 
-> **Experimental v0.5.1** — public GitHub-source package, not published to npm. The four CLI adapters are tested with local mock data only; authenticated model workers and Quest runtime testing have not been verified.
+> **Experimental v0.6.0** — public GitHub-source package, not published to npm. The four CLI adapters are tested with local mock data only; authenticated model workers and Quest runtime testing have not been verified.
 
 ## Install into an existing IWSDK project
 
@@ -29,6 +29,35 @@ is detected, and a planned batch never silently changes provider. The kit uses t
 
 **Already using the kit?** Re-run the install command to update the GitHub dependency, then inspect `npx iwsdk-agent-kit init --dry-run`. The installer now **preserves locally modified runner scripts**; inspect reported conflicts and review backups before any explicit `--force-managed` migration. Do not blindly replace custom worker/sandbox code. Review the diff and commit only the intended changes.
 
+## Solo-first execution (v0.6)
+
+One coding session is the default, even on large tasks. Missing or false
+`agentExecution.subagentsEnabled` disables plan/start/conduct (approval flags
+cannot override it). Native harness subagents follow project instructions, not a sandbox.
+
+~~~bash
+npm run agents:mode
+npm run agents:subagents -- enable --approve # user-approved opt-in; no model call
+npm run agents:subagents -- disable          # blocks new launches, not running workers
+~~~
+
+Enable delegation explicitly before the batch examples below. Existing project
+configurations are preserved, so older projects also default to solo.
+
+## Shared IWSDK runtime
+
+~~~bash
+npm run dev:managed
+npm run runtime:gpu
+npm run runtime:smoke -- node scripts/my-smoke.mjs
+npm run dev:managed:down
+~~~
+
+The machine/user-local cooperative lease covers dev lifecycle and the entire
+smoke. Existing dev, postinstall and test scripts are preserved; migrate them
+explicitly if desired. See [runtime guard](docs/runtime-guard.md) for recovery,
+software rendering, GPU compatibility and migration details.
+
 ## Use one coding CLI per batch
 
 Copy [examples/feature-batch.json](examples/feature-batch.json) to your project, then edit the feature assignments and acceptance criteria.
@@ -47,7 +76,7 @@ To use `claude`, `opencode` or `muse` by default, first change `backend` in `iws
 
 ## Optional Conductor Mode (v0.5)
 
-The existing manual worktree workflow remains the default. **Conductor Mode
+Once delegation is explicitly enabled, the manual worktree workflow is available. **Conductor Mode
 is disabled unless explicitly enabled in the project config and invoked
 with `--approve`.** It uses the same worker runner, worktrees, provider
 isolation, checkpoints, and manual integration/publishing gates.

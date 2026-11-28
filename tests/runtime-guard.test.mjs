@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { acquireRuntime, runtimeStatus, recoverRuntime, assertServerOwnership, inspectGpu } from '../src/runtime-guard.mjs';
+
+const cli = resolve('src/runtime-guard.mjs');
+function isolated() {
+  const dir = mkdtempSync(join(tmpdir(), 'iwsdk-kit-runtime-'));
+  process.env.IWSDK_RUNTIME_GUARD_DIR = dir;
+  return dir;
+}
+function run(args, env = {}) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: resolve('.'), encoding: 'utf8',
+    env: { ...process.env, ...env }, timeout: 12000,
+  });
+}
+test('one process owns the browser/XR lock and a second process cannot interrupt it', async () => {
+  const root = isolated();
+  try {
+    const held = await acquireRuntime({ operation: 'claude-b smoke wand' });
+    assert.equal(runtimeStatus().locked, true);
+    assert.equal(runtimeStatus().owner.pid, process.pid);
+    assert.match(runtimeStatus().owner.operation, /smoke wand/);
+    const other = run(['run', '--', process.execPath, '-e', 'process.exit(0)']);
+    assert.notEqual(other.status, 0);
+    assert.match(other.stderr, /Shared IWSDK runtime busy/);
+    assert.match(other.stderr, new RegExp('PID ' + process.pid));
+    assert.equal(held.release(), true);
+    const next = run(['run', '--', process.execPath, '-e', 'process.exit(0)']);
+    assert.equal(next.status, 0, next.stderr);
+    assert.equal(runtimeStatus().locked, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test('bounded waiting works across separate processes, and never starts overlapping commands', async () => {
+  const root = isolated();
+  try {
+    const first = spawn(process.execPath, [cli, 'run', '--', process.execPath, '-e',
+      'setTimeout(() => process.exit(0), 450)'], { cwd: resolve('.'),
+      env: { ...process.env }, stdio: 'ignore' });
+    for (let i = 0; i < 40 && !runtimeStatus().locked; i++) await pause(25);
+    assert.equal(runtimeStatus().locked, true, 'first process must acquire the lock');
+    const second = run(['run', '--wait-ms', '2000', '--', process.execPath, '-e', 'process.exit(0)']);
+    assert.equal(second.status, 0, second.stderr);
+    await new Promise(done => first.once('close', done));
+    assert.equal(runtimeStatus().locked, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test('recovery refuses active owners and needs approval after a crashed process', async () => {
+  const root = isolated();
+  try {
+    const proc = spawn(process.execPath, ['-e',
+      'import("./src/runtime-guard.mjs").then(async m => { await m.acquireRuntime({operation:"crash fixture"}); setInterval(() => {}, 1000); })'],
+    { cwd: resolve('.'), env: { ...process.env }, stdio: 'ignore' });
+    for (let i = 0; i < 40 && !runtimeStatus().locked; i++) await pause(25);
+    assert.equal(runtimeStatus().locked, true);
+    assert.throws(() => recoverRuntime(false), /requires --approve/);
+    assert.throws(() => recoverRuntime(true), /live owner/);
+    proc.kill('SIGKILL');
+    await new Promise(done => proc.once('close', done));
+    assert.equal(runtimeStatus().owner.alive, false);
+    // Protect against a crashed process still initializing, even if PID has exited.
+    assert.throws(() => recoverRuntime(true), /younger than 5 seconds/);
+    const lock = join(root, 'iwer.lock');
+    const { utimesSync } = await import('node:fs');
+    const stale = new Date(Date.now() - 10000);
+    utimesSync(lock, stale, stale);
+    assert.equal(recoverRuntime(true).recovered, true);
+    assert.equal(runtimeStatus().locked, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test('runtime ownership refuses another worktree rather than probing its browser', () => {
+  const root = isolated();
+  try {
+    mkdirSync(root, { recursive: true });
+    assert.throws(() => assertServerOwnership(true), /No guarded IWSDK dev server/);
+    writeFileSync(join(root, 'dev-server.json'), JSON.stringify({ worktree: resolve('.'), port: 8081 }));
+    assert.equal(assertServerOwnership(true).port, 8081);
+    writeFileSync(join(root, 'dev-server.json'), JSON.stringify({ worktree: '/some-other-worktree', port: 8082 }));
+    assert.throws(() => assertServerOwnership(true), /owned by another worktree/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test('GPU preflight detects software fallback and honors hardware-only checks', () => {
+  const root = isolated();
+  const previous = process.cwd();
+  const fixture = mkdtempSync(join(tmpdir(), 'iwsdk-kit-gpu-'));
+  try {
+    mkdirSync(join(fixture, 'node_modules', '.bin'), { recursive: true });
+    const script = join(fixture, 'node_modules', '.bin', 'iwsdk');
+    writeFileSync(script, '#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({ok:true,data:{result:{renderer:"ANGLE (SwiftShader)",software:true,fps:1}}}));\n');
+    chmodSync(script, 0o755);
+    process.chdir(fixture);
+    assert.deepEqual(inspectGpu(), { renderer: 'ANGLE (SwiftShader)', fps: 1, software: true });
+    assert.throws(() => inspectGpu({ requireHardware: true }), /SwiftShader or other software renderer detected/);
+    writeFileSync(script, '#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({ok:true,data:{result:{renderer:"ANGLE (Intel Iris Xe)",software:false,fps:52}}}));\n');
+    assert.equal(inspectGpu({ requireHardware: true }).fps, 52);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+test('CLI refuses runtime smoke without registered dev server before launching command', () => {
+  const root = isolated();
+  try {
+    const sentinel = join(root, 'should-not-run.txt');
+    const result = run(['run', '--require-server', '--', process.execPath, '-e',
+      'require("fs").writeFileSync(' + JSON.stringify(sentinel) + ',"bad")']);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /No guarded IWSDK dev server/);
+    assert.equal(existsSync(sentinel), false);
+    assert.equal(runtimeStatus().locked, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

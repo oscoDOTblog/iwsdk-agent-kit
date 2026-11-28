@@ -84,6 +84,7 @@ test('failed feature can be handed to Muse without losing its task checkpoint', 
   writeFileSync(join(dir, 'features.json'), JSON.stringify({ id: 'handoff-demo', features: [feature()] }));
   git(dir, 'add', '.');
   git(dir, 'commit', '-m', 'initial');
+  await main(['subagents', 'enable', '--approve'], dir);
   await main(['plan', 'features.json', '--backend', 'codex'], dir);
   const statePath = join(dir, '.git', 'agent-workflow', 'batches', 'handoff-demo', 'state.json');
   const state = JSON.parse(readFileSync(statePath, 'utf8'));
@@ -112,6 +113,7 @@ test('handoff refuses dirty partial work without deleting it', async () => {
   writeFileSync(join(dir, 'features.json'), JSON.stringify({ id: 'dirty-batch', features: [feature()] }));
   git(dir, 'add', '.');
   git(dir, 'commit', '-m', 'initial');
+  await main(['subagents', 'enable', '--approve'], dir);
   await main(['plan', 'features.json'], dir);
   const statePath = join(dir, '.git', 'agent-workflow', 'batches', 'dirty-batch', 'state.json');
   const state = JSON.parse(readFileSync(statePath, 'utf8'));

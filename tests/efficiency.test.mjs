@@ -174,7 +174,7 @@ test('installed batch usage, review-prompt and cache-audit commands work without
   git('config', 'user.name', 'CLI Test');
   git('config', 'user.email', 'cli@example.invalid');
   writeFileSync(join(root, 'package.json'), '{"name":"v04-cli-test"}\n');
-  writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), '{"backend":"codex","baseBranch":"main"}\n');
+  writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), '{"backend":"codex","baseBranch":"main","agentExecution":{"subagentsEnabled":true}}\n');
   writeFileSync(join(root, 'features.json'), JSON.stringify({
     id: 'usage-demo', features: [{
       id: 'toy', description: 'Test usage', owns: ['src/toys/'], acceptance: ['Tested'],

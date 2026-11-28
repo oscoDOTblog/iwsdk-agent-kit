@@ -27,7 +27,7 @@ function project({ enabled = true, aiPlanning = false, aiVerification = false,
   git(root, 'config', 'user.email', 'conductor@example.invalid');
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'conductor-test', scripts: { test: 'node --test' } }));
   writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), JSON.stringify({
-    backend: 'codex', baseBranch: 'main', providerIsolation: 'strict',
+    backend: 'codex', baseBranch: 'main', providerIsolation: 'strict', agentExecution: { subagentsEnabled: true },
     conductor: { enabled, provider, aiPlanning, aiVerification, maxWorkerStarts },
   }));
   git(root, 'add', '.');
