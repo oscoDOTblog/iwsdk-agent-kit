@@ -12,6 +12,7 @@ import { readBatchUsage, formatUsageReport } from './usage.mjs';
 import { writeReviewPrompt } from './review.mjs';
 import { readProviderPolicy, enforceProviderIsolation } from './provider-policy.mjs';
 import { recordEvidence, inspectEvidence } from './evidence.mjs';
+import { readAgentExecutionPolicy, enforceAgentExecutionPolicy } from './agent-execution-policy.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const fail = message => { throw new Error(message); };
@@ -207,6 +208,7 @@ function createFeature(state, f) {
 async function start(ctx, state, flags, options = {}) {
   // Recheck on EVERY start, even for batches planned before provider isolation existed.
   // This must run before preflight, npm ci, worktree creation, or any model CLI.
+  enforceAgentExecutionPolicy(readAgentExecutionPolicy(ctx.repo), flags, 'start');
   const policy = readProviderPolicy(ctx.repo);
   const activeBackends = state.features.filter(f => ['pending', 'running'].includes(f.status))
     .map(f => backendName(f.backend ?? state.backend));
@@ -238,6 +240,7 @@ async function start(ctx, state, flags, options = {}) {
     for (const f of ready(state)) {
       if (limits && (launched >= limits.maxStarts || Date.now() >= limits.deadlineAt)) break;
       if (running >= (limits?.maxConcurrency ?? state.maxConcurrency)) break;
+      enforceAgentExecutionPolicy(readAgentExecutionPolicy(ctx.repo), flags, 'start');
       try {
         createFeature(state, f);
         f.attempt = (f.attempt ?? 0) + 1;
@@ -366,7 +369,25 @@ function cleanup(state) {
 export async function main(args = process.argv.slice(2), cwd = process.cwd(), options = {}) {
   const [command, id, ...flags] = args;
   if (command === '_worker') return worker(id);
+  if (command === 'mode' || command === 'subagents') {
+    const ctx = context(cwd);
+    const path = join(ctx.repo, 'iwsdk-agent-kit.config.json');
+    if (command === 'subagents') {
+      if (!['enable', 'disable'].includes(id)) fail('Use: agents:subagents -- enable --approve | disable');
+      if (id === 'enable' && (flags.length !== 1 || flags[0] !== '--approve')) fail('Enabling additional model agents requires explicit --approve');
+      if (id === 'disable' && flags.length) fail('Disable does not accept flags');
+      const config = existsSync(path) ? json(path) : {};
+      if (!config || typeof config !== 'object' || Array.isArray(config)) fail('Invalid project configuration');
+      config.agentExecution = { subagentsEnabled: id === 'enable' };
+      atomic(path, config);
+    } else if (id !== undefined || flags.length) fail('Mode takes no arguments');
+    const policy = readAgentExecutionPolicy(ctx.repo);
+    console.log(JSON.stringify({ ...policy, mode: policy.subagentsEnabled ? 'parallel' : 'solo' }, null, 2));
+    return;
+  }
   if (command === 'conduct') {
+    const ctx = context(cwd);
+    enforceAgentExecutionPolicy(readAgentExecutionPolicy(ctx.repo), flags, 'conduct');
     const { conduct } = await import('./conductor.mjs');
     console.log(JSON.stringify(await conduct(cwd, id, flags), null, 2));
     return;
@@ -378,6 +399,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
   }
   const ctx = context(cwd);
   if (command === 'plan') {
+    enforceAgentExecutionPolicy(readAgentExecutionPolicy(ctx.repo), flags, 'plan');
     const requested = json(resolve(cwd, id));
     const policy = readProviderPolicy(ctx.repo);
     const promptSettings = readPromptSettings(ctx.repo);
@@ -405,6 +427,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
     state.features = batch.features.map(f => ({ ...f, ...paths(ctx.worktreeRoot, batch.id, f.id), status: 'pending' }));
     save(state); console.log(JSON.stringify(state, null, 2)); return;
   }
+  if (command === 'start') enforceAgentExecutionPolicy(readAgentExecutionPolicy(ctx.repo), flags, 'start');
   const state = load(ctx, id);
   state.backend = backendName(state.backend); // Pre-migration batches remain Codex-backed.
   if (command === 'status') { refresh(state); console.log(JSON.stringify(state, null, 2)); return; }
@@ -477,7 +500,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
         }
         f.status = 'pending'; delete f.error; break;
       }
-      default: fail('Commands: plan FILE | start/conduct/conduct-status/status/usage/evidence/collect/integrate/publish/cleanup ID | evidence ID FEATURE CRITERION --status passed --kind test --artifact FILE --note TEXT --approve | review-prompt ID FEATURE | checkpoint ID [FEATURE] | handoff/retry ID FEATURE --approve. Cross-provider: --allow-cross-provider BACKEND --approve.');
+      default: fail('Commands: mode | subagents enable --approve | subagents disable | plan FILE | start/conduct/conduct-status/status/usage/evidence/collect/integrate/publish/cleanup ID | evidence ID FEATURE CRITERION --status passed --kind test --artifact FILE --note TEXT --approve | review-prompt ID FEATURE | checkpoint ID [FEATURE] | handoff/retry ID FEATURE --approve. Cross-provider: --allow-cross-provider BACKEND --approve.');
     }
   });
 }

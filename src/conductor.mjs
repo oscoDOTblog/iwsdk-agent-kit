@@ -5,6 +5,7 @@ import { readConductorConfig, resolveConductorProvider } from './conductor-confi
 import { plannerPrompt, verifierPrompt, runCoordinatorRole } from './conductor-ai.mjs';
 import { syncEvidence, saveEvidence, inspectEvidence } from './evidence.mjs';
 import { readProviderPolicy, enforceProviderIsolation } from './provider-policy.mjs';
+import { readAgentExecutionPolicy, enforceAgentExecutionPolicy } from './agent-execution-policy.mjs';
 
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const conductorPath = state => join(state.directory, 'conductor.json');
@@ -84,6 +85,7 @@ export function conductorStatus(cwd, id) {
 export async function conduct(cwd, id, flags = []) {
   if (!flags.includes('--approve')) throw new Error('Conductor requires explicit --approve; no provider calls were made');
   const { repo, directory } = location(cwd, id);
+  enforceAgentExecutionPolicy(readAgentExecutionPolicy(repo), flags, 'conduct');
   const raw = readConductorConfig(repo);
   if (!raw.enabled) throw new Error('Conductor is disabled; set conductor.enabled=true to opt in');
   // Resolve only for AI roles. A deterministic-only conductor can run with
@@ -105,6 +107,7 @@ export async function conduct(cwd, id, flags = []) {
       note(conductor, 'planning', 'Preparing approved feature order');
       persist(state, conductor);
       if (cfg.aiPlanning) {
+        enforceAgentExecutionPolicy(readAgentExecutionPolicy(repo), flags, 'conduct');
         const result = runCoordinatorRole(state, cfg, 'planner', plannerPrompt(state));
         conductor.plan = result;
       } else {
@@ -187,6 +190,7 @@ export async function conduct(cwd, id, flags = []) {
       note(conductor, 'verifying', 'Requesting advisory review; no acceptance items can be auto-approved');
       persist(state, conductor);
       try {
+        enforceAgentExecutionPolicy(readAgentExecutionPolicy(repo), flags, 'conduct');
         conductor.verification = { ...runCoordinatorRole(state, cfg, 'verifier', verifierPrompt(state, ledger)), revision };
       } catch (error) {
         conductor.lastError = error.message;

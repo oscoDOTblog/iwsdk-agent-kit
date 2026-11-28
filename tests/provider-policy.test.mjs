@@ -19,7 +19,7 @@ function createRepo(backend = 'codex') {
   git(dir, 'config', 'user.email', 'test@example.com');
   writeFileSync(join(dir, 'package.json'), '{"name":"test-project"}\n');
   writeFileSync(join(dir, 'iwsdk-agent-kit.config.json'),
-    JSON.stringify({ backend, providerIsolation: 'strict', baseBranch: 'main' }));
+    JSON.stringify({ backend, providerIsolation: 'strict', baseBranch: 'main', agentExecution: { subagentsEnabled: true } }));
   writeFileSync(join(dir, 'features.json'), JSON.stringify({
     id: 'provider-test',
     features: [{
@@ -150,7 +150,7 @@ test('changing configured provider after plan also blocks an old pending batch',
     const dir = createRepo('codex');
     await main(['plan', 'features.json'], dir);
     writeFileSync(join(dir, 'iwsdk-agent-kit.config.json'),
-      '{"backend":"claude","providerIsolation":"strict","baseBranch":"main"}');
+      '{"backend":"claude","providerIsolation":"strict","baseBranch":"main","agentExecution":{"subagentsEnabled":true}}');
     await assert.rejects(main(['start', 'provider-test', '--approve'], dir),
       /Provider isolation blocked start/);
   }));

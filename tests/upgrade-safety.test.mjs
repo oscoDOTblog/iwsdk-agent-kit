@@ -114,3 +114,18 @@ test('one customized script prevents a partial upgrade of other clean scripts', 
   assert.equal(readFileSync(manifest(root), 'utf8'), previousManifest);
   assert.equal(readFileSync(script(root), 'utf8'), '// custom runner\n');
 });
+
+test('runtime and solo modules install without replacing project commands', () => {
+  const root = fixture();
+  const pkg = join(root,'package.json');
+  const custom = {dev:'vite',postinstall:'node custom.mjs','test:runtime':'node game-smoke.mjs'};
+  writeFileSync(pkg,JSON.stringify({name:'upgrade-test',scripts:custom}));
+  install(root);
+  const result = JSON.parse(readFileSync(pkg,'utf8')).scripts;
+  for (const [key,value] of Object.entries(custom)) assert.equal(result[key],value);
+  assert.match(result['runtime:smoke'], /--require-hardware/);
+  assert.equal(result['agents:mode'],'node scripts/agents.mjs mode');
+  assert.equal(JSON.parse(readFileSync(join(root,'iwsdk-agent-kit.config.json'),'utf8')).agentExecution.subagentsEnabled,false);
+  const managed = JSON.parse(readFileSync(manifest(root),'utf8')).managed;
+  for (const name of ['runtime-guard','agent-execution-policy','check-gpu-renderer','patch-iwsdk-gpu']) assert.ok(managed['scripts/'+name+'.mjs']);
+});

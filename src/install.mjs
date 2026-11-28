@@ -8,7 +8,9 @@ const managedStart = '<!-- iwsdk-agent-kit:start -->';
 const managedEnd = '<!-- iwsdk-agent-kit:end -->';
 const guidance = `Use the IWSDK project's installed SDK version and inspect its config before implementing features.
 Follow existing architecture; never assume grabbing, locomotion or physics is enabled.
-For independent features, plan isolated Git worktrees through the installed agent runner.
+Default to SOLO: no native subagents, agent teams, feature workers or AI conductors unless the user explicitly enables delegation.
+Never enable it yourself; inspect agents:mode, and only use agents:subagents -- enable --approve with user authorization.
+For user-approved parallel work, plan isolated Git worktrees through the installed agent runner.
 Provider isolation is strict by default: use the backend in iwsdk-agent-kit.config.json
 for feature workers. If the active coordinator is detected, it must also match.
 Never silently invoke another provider CLI, including from a Codex or Claude session.
@@ -17,7 +19,8 @@ and explicit --allow-cross-provider BACKEND --approve on EACH affected command.
 Do not add these flags without the user's approval. A worker must not start other agents.
 Read AGENT_CONTEXT.md before work and the coordinator's task checkpoint when resuming.
 Only the coordinator updates AGENT_CONTEXT.md between batches; workers must not race to edit it.
-Keep shared XR/browser/headset sessions exclusive to one worker.
+Keep shared XR/browser/headset sessions exclusive: use dev:managed, dev:managed:down, runtime:gpu and runtime:smoke for managed browser/XR interactions.
+Do not bypass the cooperative guard with raw IWSDK commands; keep the lease for the entire smoke including setup.
 Do not invent SDK APIs, overwrite unrelated work, or claim unexecuted tests.
 Do not push, merge or deploy without explicit approval.
 Conductor Mode is opt-in, requires --approve, and never bypasses provider isolation.
@@ -102,6 +105,10 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     ['src/conductor-ai.mjs','scripts/conductor-ai.mjs'],
     ['src/conductor.mjs','scripts/conductor.mjs'],
     ['src/evidence.mjs','scripts/evidence.mjs'],
+    ['src/agent-execution-policy.mjs','scripts/agent-execution-policy.mjs'],
+    ['src/runtime-guard.mjs','scripts/runtime-guard.mjs'],
+    ['src/check-gpu-renderer.mjs','scripts/check-gpu-renderer.mjs'],
+    ['src/patch-iwsdk-gpu.mjs','scripts/patch-iwsdk-gpu.mjs'],
     ['templates/.codex/agents/feature_engineer.toml','.codex/agents/feature_engineer.toml'],
     ['templates/.claude/agents/feature-engineer.md','.claude/agents/feature-engineer.md'],
     ['templates/.opencode/agents/feature-engineer.md','.opencode/agents/feature-engineer.md'],
@@ -151,13 +158,28 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     return 'main';
   })() : 'main';
   const config=join(root,'iwsdk-agent-kit.config.json');
-  write(config,JSON.stringify({version:2,baseBranch:base,backend:'codex',providerIsolation:'strict',maxConcurrency:2,detectedSDK:detected.sdk},null,2)+'\n','new-only');
-  const scripts={plan:'node scripts/agents.mjs plan',start:'node scripts/agents.mjs start',status:'node scripts/agents.mjs status',conduct:'node scripts/agents.mjs conduct','conduct-status':'node scripts/agents.mjs conduct-status',evidence:'node scripts/agents.mjs evidence',usage:'node scripts/agents.mjs usage','cache-audit':'node scripts/cache-audit.mjs','review-prompt':'node scripts/agents.mjs review-prompt',checkpoint:'node scripts/agents.mjs checkpoint',handoff:'node scripts/agents.mjs handoff',retry:'node scripts/agents.mjs retry',collect:'node scripts/agents.mjs collect',integrate:'node scripts/agents.mjs integrate',publish:'node scripts/agents.mjs publish',cleanup:'node scripts/agents.mjs cleanup'};
+  write(config,JSON.stringify({version:2,baseBranch:base,backend:'codex',providerIsolation:'strict',maxConcurrency:2,agentExecution:{subagentsEnabled:false},detectedSDK:detected.sdk},null,2)+'\n','new-only');
+  const scripts={mode:'node scripts/agents.mjs mode',subagents:'node scripts/agents.mjs subagents',plan:'node scripts/agents.mjs plan',start:'node scripts/agents.mjs start',status:'node scripts/agents.mjs status',conduct:'node scripts/agents.mjs conduct','conduct-status':'node scripts/agents.mjs conduct-status',evidence:'node scripts/agents.mjs evidence',usage:'node scripts/agents.mjs usage','cache-audit':'node scripts/cache-audit.mjs','review-prompt':'node scripts/agents.mjs review-prompt',checkpoint:'node scripts/agents.mjs checkpoint',handoff:'node scripts/agents.mjs handoff',retry:'node scripts/agents.mjs retry',collect:'node scripts/agents.mjs collect',integrate:'node scripts/agents.mjs integrate',publish:'node scripts/agents.mjs publish',cleanup:'node scripts/agents.mjs cleanup'};
   pkg.scripts ??= {};
   for(const [key,value] of Object.entries(scripts)) {
     const name='agents:'+key;
     if(pkg.scripts[name] && pkg.scripts[name]!==value) {actions.push({path:pkgPath,action:'conflict',reason:'Existing script '+name});continue;}
     pkg.scripts[name]=value;
+  }
+  const runtimeScripts = {
+    'dev:managed': 'node scripts/runtime-guard.mjs dev up',
+    'dev:managed:restart': 'node scripts/runtime-guard.mjs dev restart --headless --allow-browser-automation',
+    'dev:managed:down': 'node scripts/runtime-guard.mjs dev down',
+    'dev:managed:status': 'node scripts/runtime-guard.mjs dev status',
+    'runtime:status': 'node scripts/runtime-guard.mjs status',
+    'runtime:gpu': 'node scripts/runtime-guard.mjs gpu --require-hardware',
+    'runtime:smoke': 'node scripts/runtime-guard.mjs run --require-server --gpu-check --require-hardware --',
+    'runtime:recover': 'node scripts/runtime-guard.mjs recover',
+    'runtime:patch-gpu': 'node scripts/patch-iwsdk-gpu.mjs',
+  };
+  for (const [name, value] of Object.entries(runtimeScripts)) {
+    if (pkg.scripts[name] && pkg.scripts[name] !== value) { actions.push({path:pkgPath,action:'conflict',reason:'Existing script '+name}); continue; }
+    pkg.scripts[name] = value;
   }
   write(pkgPath,JSON.stringify(pkg,null,2)+'\n');
   const nextManifest = JSON.stringify({ version: 1, managed: nextManaged }, null, 2) + '\n';
