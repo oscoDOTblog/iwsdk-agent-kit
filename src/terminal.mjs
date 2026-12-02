@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 
 // Sanitize project-controlled text before displaying it on a terminal.
 export const terminalText = value => String(value ?? 'unknown').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
-const title = value => terminalText(value).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, s => s.toUpperCase());
+const title = value => terminalText(value).replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase()).replace(/^./, s => s.toUpperCase());
 const names = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
 const provider = value => Object.hasOwn(names, value) ? names[value] : terminalText(value);
 const actionTypes = ['create', 'update', 'backup', 'unchanged', 'conflict'];

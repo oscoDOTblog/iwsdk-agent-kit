@@ -75,6 +75,13 @@ test('init pretty preview is read-only and JSON action list is preserved',()=>{
     assert.equal(readFileSync(join(root,'scripts/agents.mjs'),'utf8'),'// locally modified\n');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
+test('capability labels use sentence case and preserve acronyms',()=>{
+  const info={root:'/tmp/project',manifest:{world:{xr:{features:{handTracking:true,hitTest:true}}}},capabilities:{environmentRaycast:true,sceneUnderstanding:false,spatialUI:{}},providerPolicy:{mode:'strict'}};
+  const report=formatDoctor(info);
+  assert.match(report,/Enabled:  Hand tracking, Hit test, Environment raycast/);
+  assert.match(report,/Disabled: Scene understanding/);
+  assert.match(report,/Configured: Spatial UI/);
+});
 test('formatters sanitize project-controlled control characters and show conflict counts',()=>{
   const info={root:'/tmp/project\x1b[2J',manifest:{},capabilities:{},providerPolicy:{mode:'strict'},sdk:{},scripts:{}};
   assert.doesNotMatch(formatDoctor(info),/\x1b/);
