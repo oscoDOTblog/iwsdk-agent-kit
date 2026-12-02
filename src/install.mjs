@@ -19,8 +19,11 @@ and explicit --allow-cross-provider BACKEND --approve on EACH affected command.
 Do not add these flags without the user's approval. A worker must not start other agents.
 Read AGENT_CONTEXT.md before work and the coordinator's task checkpoint when resuming.
 Only the coordinator updates AGENT_CONTEXT.md between batches; workers must not race to edit it.
-Keep shared XR/browser/headset sessions exclusive: use dev:managed, dev:managed:down, runtime:gpu and runtime:smoke for managed browser/XR interactions.
-Do not bypass the cooperative guard with raw IWSDK commands; keep the lease for the entire smoke including setup.
+For independent emulator testing, prefer a fresh dedicated app worktree (not another tab of the active workspace).
+Before starting, confirm the installed IWSDK CLI supports workspace-local runtime state, configure a distinct unused Vite server.port with strict port behavior in that worktree, and verify MCP/CLI targets resolve to it. Never copy live .iwsdk/runtime state or browser profiles. Do not commit temporary port overrides.
+From that worktree export IWSDK_RUNTIME_SCOPE=workspace (keep it set for all lifecycle and smoke commands), then use npm run dev:managed, npm run dev:managed:status, npm run runtime:smoke -- COMMAND, and npm run dev:managed:down. Confirm the reported URL/port and browser command readiness before input; stop only the runtime you started. IWSDK_DEV_PORT is metadata, not a port setting.
+Do not switch guard scopes for an existing runtime, adopt an unknown session, use another worktree's MCP endpoint, or restart/stop someone else's browser. If isolation cannot be established, report the blocker and request coordinated verification; never fall back to the active instance.
+Shared/manual browser sessions and physical headset access remain exclusive and coordinator-controlled; use the existing shared guard (default or IWSDK_RUNTIME_SCOPE=shared) for those sessions. Keep each lease across setup, input and evidence collection. Never bypass permissions or the cooperative guard.
 Do not invent SDK APIs, overwrite unrelated work, or claim unexecuted tests.
 Do not push, merge or deploy without explicit approval.
 Conductor Mode is opt-in, requires --approve, and never bypasses provider isolation.

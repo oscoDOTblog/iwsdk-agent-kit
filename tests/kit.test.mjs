@@ -27,6 +27,8 @@ test('installer preserves existing agent instructions and is idempotent', () => 
   const first=readFileSync(join(dir,'AGENTS.md'),'utf8');
   assert.match(first,/My custom project rules/);
   assert.match(first,/iwsdk-agent-kit:start/);
+  assert.match(first,/IWSDK_RUNTIME_SCOPE=workspace/);
+  assert.match(first,/distinct unused Vite server\.port/);
   install(dir);
   assert.equal(readFileSync(join(dir,'AGENTS.md'),'utf8'),first);
   assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts['agents:plan'],'node scripts/agents.mjs plan');
