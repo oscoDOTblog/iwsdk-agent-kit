@@ -1,4 +1,4 @@
-# Shared IWSDK runtime guard
+# IWSDK runtime guard: independent emulators and shared sessions
 
 Use the installed runtime commands from the owning worktree:
 
@@ -10,12 +10,30 @@ npm run runtime:smoke -- node scripts/my-smoke.mjs
 npm run dev:managed:down
 ~~~
 
-The lease serializes cooperating processes across projects and Git worktrees
-for one OS user on one machine, and records PID, operation, worktree and server
-ownership. The default lock directory is shared with the original GateBoss
-guard. IWSDK_RUNTIME_GUARD_DIR overrides it (legacy GK_RUNTIME_GUARD_DIR
-is accepted); do not use different directories for the same runtime.
-IWSDK_DEV_PORT / GK_DEV_PORT are optional registry metadata, not port configuration.
+The default shared lease serializes cooperating processes across projects and Git worktrees for one OS user on one machine. It remains compatible with the original GateBoss guard. For independent emulators use the workspace scope described below. Both scopes record PID, operation, worktree and server ownership. IWSDK_RUNTIME_GUARD_DIR overrides the base directory (legacy GK_RUNTIME_GUARD_DIR is accepted); do not use different directories or scopes for the same runtime.
+
+## Independent emulator workflow
+
+IWSDK's browser-based IWER is not a machine-wide emulator. The managed CLI owns one runtime per canonical application workspace. Separate worktrees can therefore host independent managed sessions, provided their development servers have distinct ports and their MCP/CLI targets are workspace-local. See [IWSDK setup](https://iwsdk.dev/ai/getting-started.html) and [CLI workspace ownership](https://github.com/meta/immersive-web-sdk/blob/main/packages/cli/src/runtime-owner.ts).
+
+1. Use a fresh, dedicated app worktree for each independent agent; install its locked dependencies. Do not copy or share live .iwsdk/runtime state or browser profiles. Confirm the installed SDK supports workspace-local ownership. Do not change the human's active worktree.
+2. Configure a distinct unused Vite server.port with strictPort behavior in that worktree (e.g. 8082, 8083). The exact configuration depends on the project and installed SDK. IWSDK_DEV_PORT / GK_DEV_PORT are optional registry metadata only; setting them does not configure Vite. Never kill a process occupying a port; choose another port and retry. Keep temporary port overrides out of feature commits.
+3. Run all lifecycle, status, GPU and smoke commands with the same workspace scope. Scope hashes the canonical working directory under the guard base so independent worktrees do not contend.
+
+~~~bash
+# From the new dedicated worktree, after configuring its unique Vite port:
+export IWSDK_RUNTIME_SCOPE=workspace
+npm run runtime:status
+npm run dev:managed
+npm run dev:managed:status
+npm run runtime:smoke -- node scripts/my-smoke.mjs
+npm run dev:managed:down
+~~~
+
+4. Before starting, confirm no pre-existing session in this worktree. After startup, verify the actual reported URL/port and browser command readiness, and that the MCP adapter targets this worktree. If uncertain, use the installed workspace-local CLI rather than an inherited MCP connection. Do not attach to unknown sessions. The managed dev wrapper refuses explicit --workspace overrides.
+5. Stop only the runtime you started, including on failure. Report the exact workspace, port, evidence and any cleanup failures. Independent worker smoke tests do not replace combined integration evidence.
+
+The scope is explicit to preserve compatibility with existing guarded sessions. Do not change scope while a runtime or lease is live; stop it under its original scope before migrating. Existing shared/manual sessions and physical headsets remain coordinator-controlled and use the shared scope (unset IWSDK_RUNTIME_SCOPE or set it to shared). Workspace scope is not a GPU scheduler or physical headset lock. If resources or permissions prevent isolation, report the blocker and request coordinated verification, rather than using someone else's runtime.
 
 For a bounded wait or intentional software-rendered CI:
 

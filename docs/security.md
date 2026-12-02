@@ -26,4 +26,4 @@ The cache audit reads user and project Claude settings, Markdown skills and MCP 
 
 ## Shared runtime and delegation
 
-Use the [cooperative runtime guard](runtime-guard.md) for all browser/XR mutations. Worktrees and ports do not isolate the runtime. Raw commands can bypass it. Delegation is off by default; the runner blocks plan/start/conduct independently of provider approval. Native harness restrictions are instructional, not a process sandbox.
+Use the [cooperative runtime guard](runtime-guard.md) for all browser/XR mutations. Separate canonical app workspaces with distinct configured ports and independent managed browser/MCP state can host separate emulators; workspace scope is not a security boundary or a GPU/headset reservation. Shared sessions still require the shared scope. Never mix guard scopes for the same runtime. Raw commands can bypass it. Delegation is off by default; the runner blocks plan/start/conduct independently of provider approval. Native harness restrictions are instructional, not a process sandbox.

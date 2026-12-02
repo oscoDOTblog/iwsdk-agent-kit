@@ -19,8 +19,12 @@ and explicit --allow-cross-provider BACKEND --approve on EACH affected command.
 Do not add these flags without the user's approval. A worker must not start other agents.
 Read AGENT_CONTEXT.md before work and the coordinator's task checkpoint when resuming.
 Only the coordinator updates AGENT_CONTEXT.md between batches; workers must not race to edit it.
-Keep shared XR/browser/headset sessions exclusive: use dev:managed, dev:managed:down, runtime:gpu and runtime:smoke for managed browser/XR interactions.
-Do not bypass the cooperative guard with raw IWSDK commands; keep the lease for the entire smoke including setup.
+For independent emulator testing, prefer a fresh dedicated app worktree (not another tab of the active workspace).
+Before starting, confirm the installed IWSDK CLI supports workspace-local runtime state, configure a distinct unused Vite server.port with strict port behavior in that worktree, and verify MCP/CLI targets resolve to it. Never copy live .iwsdk/runtime state or browser profiles. Do not commit temporary port overrides.
+From that worktree export IWSDK_RUNTIME_SCOPE=workspace (keep it set for all lifecycle and smoke commands), then use npm run dev:managed, npm run dev:managed:status, npm run runtime:smoke -- COMMAND, and npm run dev:managed:down. Confirm the reported URL/port and browser command readiness before input; stop only the runtime you started. IWSDK_DEV_PORT is metadata, not a port setting.
+Do not switch guard scopes for an existing runtime, adopt an unknown session, use another worktree's MCP endpoint, or restart/stop someone else's browser. If isolation cannot be established, report the blocker and request coordinated verification; never fall back to the active instance.
+Shared/manual browser sessions and physical headset access remain exclusive and coordinator-controlled; use the existing shared guard (default or IWSDK_RUNTIME_SCOPE=shared) for those sessions. Keep each lease across setup, input and evidence collection. Never bypass permissions or the cooperative guard.
+Track frame performance daily on the integration branch and before/after performance-sensitive changes: use perf:daily for prepared managed-browser scenarios, perf:quest for post-warmup VrApi logs, and perf:report for the daily summary. Use a stable scenario/profile (hardware, SDK/browser, refresh rate, resolution, build, content seed and settings), profiler off, and mark --uncontended only after checking other GPU loads are absent. Never compare emulator page cadence with Quest FPS; record blocked or missing runs explicitly, not estimates. Do not start paid agents, take over headsets or install schedulers automatically. Keep per-frame work allocation-free; check project-specific performance rules.
 Do not invent SDK APIs, overwrite unrelated work, or claim unexecuted tests.
 Do not push, merge or deploy without explicit approval.
 Conductor Mode is opt-in, requires --approve, and never bypasses provider isolation.
@@ -108,6 +112,8 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     ['src/agent-execution-policy.mjs','scripts/agent-execution-policy.mjs'],
     ['src/runtime-guard.mjs','scripts/runtime-guard.mjs'],
     ['src/check-gpu-renderer.mjs','scripts/check-gpu-renderer.mjs'],
+    ['src/performance.mjs','scripts/performance.mjs'],
+    ['src/performance-sample.mjs','scripts/performance-sample.mjs'],
     ['src/patch-iwsdk-gpu.mjs','scripts/patch-iwsdk-gpu.mjs'],
     ['templates/.codex/agents/feature_engineer.toml','.codex/agents/feature_engineer.toml'],
     ['templates/.claude/agents/feature-engineer.md','.claude/agents/feature-engineer.md'],
@@ -176,6 +182,9 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     'runtime:smoke': 'node scripts/runtime-guard.mjs run --require-server --gpu-check --require-hardware --',
     'runtime:recover': 'node scripts/runtime-guard.mjs recover',
     'runtime:patch-gpu': 'node scripts/patch-iwsdk-gpu.mjs',
+    'perf:daily': 'node scripts/runtime-guard.mjs run --require-server -- node scripts/performance.mjs capture',
+    'perf:quest': 'node scripts/performance.mjs quest',
+    'perf:report': 'node scripts/performance.mjs report',
   };
   for (const [name, value] of Object.entries(runtimeScripts)) {
     if (pkg.scripts[name] && pkg.scripts[name] !== value) { actions.push({path:pkgPath,action:'conflict',reason:'Existing script '+name}); continue; }

@@ -11,6 +11,7 @@ const cli = resolve('src/runtime-guard.mjs');
 function isolated() {
   const dir = mkdtempSync(join(tmpdir(), 'iwsdk-kit-runtime-'));
   process.env.IWSDK_RUNTIME_GUARD_DIR = dir;
+  process.env.IWSDK_RUNTIME_SCOPE = 'shared';
   return dir;
 }
 function run(args, env = {}) {
@@ -115,4 +116,40 @@ test('CLI refuses runtime smoke without registered dev server before launching c
     assert.equal(existsSync(sentinel), false);
     assert.equal(runtimeStatus().locked, false);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('workspace scope allows concurrent independent worktrees while excluding same-worktree commands', async () => {
+  const root = isolated();
+  const previous = process.cwd();
+  const a = join(root, 'a'), b = join(root, 'b');
+  mkdirSync(a); mkdirSync(b);
+  process.env.IWSDK_RUNTIME_SCOPE = 'workspace';
+  let held;
+  try {
+    process.chdir(a);
+    held = await acquireRuntime({ operation: 'agent a' });
+    const first = runtimeStatus();
+    assert.equal(first.scope, 'workspace');
+    const invoke = cwd => spawnSync(process.execPath, [cli, 'run', '--', process.execPath, '-e', 'process.exit(0)'],
+      { cwd, env: { ...process.env }, encoding: 'utf8', timeout: 12000 });
+    assert.match(invoke(a).stderr, /Shared IWSDK runtime busy/);
+    const independent = invoke(b);
+    assert.equal(independent.status, 0, independent.stderr);
+    assert.equal(runtimeStatus().owner.token, held.owner.token);
+    assert.equal(held.release(), true);
+    held = undefined;
+    process.chdir(b);
+    assert.notEqual(runtimeStatus().directory, first.directory);
+    assert.equal(runtimeStatus().locked, false);
+    assert.equal(runtimeStatus().server, null);
+    const override = spawnSync(process.execPath, [cli, 'dev', 'up', '--workspace', a],
+      { cwd: b, env: { ...process.env }, encoding: 'utf8', timeout: 12000 });
+    assert.notEqual(override.status, 0);
+    assert.match(override.stderr, /--workspace overrides are not allowed/);
+  } finally {
+    if (held) { process.chdir(a); held.release(); }
+    process.chdir(previous);
+    process.env.IWSDK_RUNTIME_SCOPE = 'shared';
+    rmSync(root, { recursive: true, force: true });
+  }
 });

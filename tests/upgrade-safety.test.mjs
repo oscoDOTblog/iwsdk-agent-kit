@@ -124,8 +124,10 @@ test('runtime and solo modules install without replacing project commands', () =
   const result = JSON.parse(readFileSync(pkg,'utf8')).scripts;
   for (const [key,value] of Object.entries(custom)) assert.equal(result[key],value);
   assert.match(result['runtime:smoke'], /--require-hardware/);
+  assert.match(result['perf:daily'], /runtime-guard.*performance\.mjs capture/);
+  assert.equal(result['perf:report'],'node scripts/performance.mjs report');
   assert.equal(result['agents:mode'],'node scripts/agents.mjs mode');
   assert.equal(JSON.parse(readFileSync(join(root,'iwsdk-agent-kit.config.json'),'utf8')).agentExecution.subagentsEnabled,false);
   const managed = JSON.parse(readFileSync(manifest(root),'utf8')).managed;
-  for (const name of ['runtime-guard','agent-execution-policy','check-gpu-renderer','patch-iwsdk-gpu']) assert.ok(managed['scripts/'+name+'.mjs']);
+  for (const name of ['runtime-guard','agent-execution-policy','check-gpu-renderer','patch-iwsdk-gpu','performance','performance-sample']) assert.ok(managed['scripts/'+name+'.mjs']);
 });

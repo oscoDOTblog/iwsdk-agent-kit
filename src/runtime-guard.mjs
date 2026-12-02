@@ -1,21 +1,31 @@
 #!/usr/bin/env node
-// Cross-process, per-user, machine-local guard. An unguarded IWSDK CLI can bypass it.
+// Cooperative per-user guard: legacy shared scope or independent canonical workspace scopes.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, statSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const guardRoot = () => resolve(process.env.IWSDK_RUNTIME_GUARD_DIR || process.env.GK_RUNTIME_GUARD_DIR ||
-  join(tmpdir(), 'iwsdk-runtime-guard-' + (process.getuid?.() ?? process.env.USER ?? 'unknown')));
+export function runtimeScope() {
+  const scope = process.env.IWSDK_RUNTIME_SCOPE || 'shared';
+  if (!['shared', 'workspace'].includes(scope)) throw new Error('IWSDK_RUNTIME_SCOPE must be shared or workspace');
+  return scope;
+}
+export const guardRoot = () => {
+  const base = resolve(process.env.IWSDK_RUNTIME_GUARD_DIR || process.env.GK_RUNTIME_GUARD_DIR ||
+    join(tmpdir(), 'iwsdk-runtime-guard-' + (process.getuid?.() ?? process.env.USER ?? 'unknown')));
+  return runtimeScope() === 'workspace'
+    ? join(base, 'workspaces', createHash('sha256').update(worktree()).digest('hex'))
+    : base;
+};
 const pathFor = name => join(guardRoot(), name);
 const lockPath = () => pathFor('iwer.lock');
 const recoveringPath = () => pathFor('iwer.recovering');
 const serverPath = () => pathFor('dev-server.json');
 const json = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-const worktree = () => resolve(process.cwd());
+const worktree = () => realpathSync.native(process.cwd());
 const init = () => mkdirSync(guardRoot(), { recursive: true, mode: 0o700 });
 
 export function pidAlive(pid) {
@@ -31,7 +41,7 @@ export function runtimeStatus() {
     locked, owner: owner ? { ...owner, alive: pidAlive(owner.pid) } : null,
     ageMs: locked ? Math.max(0, Math.round(Date.now() - statSync(lockPath()).mtimeMs)) : null,
     recovering: existsSync(recoveringPath()),
-    server: json(serverPath()), directory: guardRoot(),
+    server: json(serverPath()), directory: guardRoot(), scope: runtimeScope(),
   };
 }
 // For cooperating project smoke entrypoints. A token is not an OS security boundary.
@@ -180,6 +190,9 @@ export async function main(argv = process.argv.slice(2)) {
   const args = separator < 0 ? [...original] : original.slice(0, separator);
   const commandArgs = separator < 0 ? [] : original.slice(separator + 1);
   const waitMs = numberOption(args, '--wait-ms', 0);
+  if (action === 'dev' && args.some(arg => arg === '--workspace' || arg.startsWith('--workspace='))) {
+    throw new Error('Run managed dev commands from the target worktree; --workspace overrides are not allowed');
+  }
   if (action === 'dev' && args[0] === 'status') {
     console.log(JSON.stringify({ recordedOwner: runtimeStatus().server }));
     return await runProcess(cli(), ['dev', 'status']);

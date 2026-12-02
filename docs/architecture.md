@@ -8,7 +8,7 @@ The kit has three parts: a project-aware installer, a diagnostic command, and a 
 - `src/backends.mjs` selects Codex, Claude Code, OpenCode or Muse Code. A strict project policy
   allows only the configured provider by default and checks any detected active coordinator.
 
-Batch state and logs live under Git's common directory. Feature branches and worktrees are isolated; shared XR/browser sessions must be serialized. Integration requires review evidence and existing project validation scripts. Publication requires an explicit approval and opens a PR rather than merging it.
+Batch state and logs live under Git's common directory. Feature branches and worktrees are isolated. Independent emulators may run in dedicated worktrees with distinct configured ports and workspace-scoped leases; shared XR/browser and physical headset sessions must still be serialized. Integration requires review evidence and existing project validation scripts. Publication requires an explicit approval and opens a PR rather than merging it.
 
 The toolkit does not prescribe a particular IWSDK Create preset or gameplay architecture. Inspect installed SDK types and project configuration before using unfamiliar APIs.
 
