@@ -47,7 +47,8 @@ export function stablePromptPrefix(role, projectContext) {
     '- Do not change dependencies or save formats without explicit ownership and authorization.',
     '- No recursive agents, push, PR, or merge to the base branch.',
     '- Prefer an independent headless emulator for runtime verification only in the assigned dedicated worktree. Follow the isolated-runtime procedure in AGENTS.md: distinct configured port, workspace-local MCP/CLI, IWSDK_RUNTIME_SCOPE=workspace, and own-session cleanup. Never use shared browser/headset sessions or bypass permissions; report blockers and request coordinated verification.',
-    '- Run only checks actually available. Commit finished changes on the assigned branch.',
+    '- For performance-sensitive work, capture comparable before/after FPS via the project perf commands if available; keep emulator and physical-headset results separate and report contention, dirty builds, or missing evidence. Daily integration history is coordinator-owned; do not start a shared session or fabricate measurements.',
+    '- Run only checks actually available. Commit finished changes on the assigned branch.'
     '- Report exact checks, limitations, runtime acceptance steps, and commit hash.',
     '- If sandbox, network, or usage limits block work, report BLOCKED; never escalate.',
     '',
