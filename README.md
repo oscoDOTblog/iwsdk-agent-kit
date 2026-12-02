@@ -5,9 +5,13 @@ A reusable, project-aware multi-agent development workflow for Meta IWSDK projec
 > **Experimental v0.6.0** — public GitHub-source package, not published to npm. The three CLI adapters are tested with local mock data only; authenticated model workers and Quest runtime testing have not been verified.
 
 ## Install into an existing IWSDK project
-
+Navigate to project
 ```bash
 cd /path/to/your-iwsdk-project
+```
+
+Run
+```bash
 npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
 npx iwsdk-agent-kit doctor
 npx iwsdk-agent-kit init --dry-run
