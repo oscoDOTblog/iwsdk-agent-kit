@@ -243,11 +243,10 @@ test('conductor auto AI roles follow only supported harnesses and retain all bud
   assert.equal(resolveConductorProvider(auto, { backend: 'claude' }).provider, 'claude');
   assert.equal(resolveConductorProvider(auto, { backend: 'codex' }).provider, 'codex');
   assert.throws(() => resolveConductorProvider(auto, null), /needs a detected coordinator/);
-  assert.throws(() => resolveConductorProvider(auto, { backend: 'muse' }), /only for Claude and Codex/);
   assert.throws(() => resolveConductorProvider(auto, { backend: 'opencode' }), /only for Claude and Codex/);
   const noAi = validateConductorConfig({ enabled: true, provider: 'auto',
     aiPlanning: false, aiVerification: false });
-  assert.equal(resolveConductorProvider(noAi, { backend: 'muse' }).provider, 'auto');
+  assert.equal(resolveConductorProvider(noAi, { backend: 'opencode' }).provider, 'auto');
   assert.equal(resolveConductorProvider(noAi, null).provider, 'auto');
   assert.throws(() => validateConductorConfig({ provider: 'auto', models: { planner: 'opus' } }), /cannot be pinned/);
   assert.throws(() => validateConductorConfig({ provider: 'auto', maxWorkerStarts: 0 }), /integer between/);

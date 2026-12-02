@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { install } from '../src/install.mjs';
-import { backendName, backendRole, workerInvocation, parseWorkerResult } from '../src/backends.mjs';
+import { BACKENDS, backendName, backendRole, workerInvocation, parseWorkerResult } from '../src/backends.mjs';
 import { renderHandoff, sharedContext, handoffPath, classifyFailure } from '../src/handoff.mjs';
 import { main } from '../src/orchestrator.mjs';
 
@@ -19,28 +19,25 @@ function feature() {
     acceptance: ['Feature passes its tests'], interfaces: 'none', contentChanges: false,
     runtimeRequired: false, dependsOn: [] };
 }
-test('Muse Code is an explicit sandboxed headless backend', () => {
-  assert.equal(backendName('muse'), 'muse');
-  assert.equal(backendRole('muse'), '.agents/agents/feature-engineer.md');
-  const cmd = workerInvocation('muse', { worktree: '/tmp/feature', attemptDirectory: '/tmp/log' }, '/tmp/git', 'Task');
-  assert.equal(cmd.command, 'muse');
-  assert.equal(cmd.args[0], 'exec');
-  assert.ok(cmd.args.includes('--disable-approval'));
-  assert.ok(cmd.args.includes('--max-model-steps'));
-  assert.ok(!cmd.args.includes('--yolo'));
-  assert.equal(cmd.args.at(-1), 'Task');
-  assert.equal(parseWorkerResult('muse', 'Implemented feature; tests passed.'), 'Implemented feature; tests passed.');
-  assert.throws(() => parseWorkerResult('muse', ' '), /empty report/);
+test('only the three supported CLI backends are available', () => {
+  assert.deepEqual(BACKENDS, ['codex', 'claude', 'opencode']);
+  assert.throws(() => backendName('unsupported'), /Unsupported agent backend/);
+  assert.throws(() => workerInvocation('unsupported', {}, '/tmp/git', 'Task'), /Unsupported agent backend/);
+  assert.equal(backendRole('opencode'), '.opencode/agents/feature-engineer.md');
+  assert.throws(() => parseWorkerResult('unsupported', 'Done'), /Unsupported agent backend/);
 });
-test('installer adds shared context and Muse while preserving local edits unless explicitly overridden', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'iwsdk-muse-install-'));
+test('installer adds shared context and supported roles while preserving local edits unless explicitly overridden', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iwsdk-opencode-install-'));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
   writeFileSync(join(dir, 'AGENTS.md'), 'My own rules\n');
   const before = install(dir, { dryRun: true });
   assert.ok(before.some(x => x.path.endsWith('AGENT_CONTEXT.md')));
   assert.ok(!existsSync(join(dir, 'AGENT_CONTEXT.md')));
   install(dir);
-  assert.ok(existsSync(join(dir, '.agents/agents/feature-engineer.md')));
+  assert.ok(existsSync(join(dir, '.opencode/agents/feature-engineer.md')));
+  assert.ok(existsSync(join(dir, '.codex/agents/feature_engineer.toml')));
+  assert.ok(existsSync(join(dir, '.claude/agents/feature-engineer.md')));
+  assert.ok(!existsSync(join(dir, '.agents/agents/feature-engineer.md')));
   assert.ok(existsSync(join(dir, 'scripts/handoff.mjs')));
   assert.ok(existsSync(join(dir, 'scripts/provider-policy.mjs')));
   assert.match(readFileSync(join(dir, 'AGENT_CONTEXT.md'), 'utf8'), /Shared Agent Context/);
@@ -63,7 +60,7 @@ test('installer adds shared context and Muse while preserving local edits unless
 });
 test('handoff content is factual and failure hints are advisory', () => {
   const state = { id: 'demo', backend: 'codex', baseline: 'abc123', directory: '/tmp/checkpoints' };
-  const f = { ...feature(), status: 'failed', backend: 'muse', branch: 'agents/demo/first',
+  const f = { ...feature(), status: 'failed', backend: 'opencode', branch: 'agents/demo/first',
     worktree: '/tmp/worktree', error: 'usage exhausted' };
   const note = renderHandoff(state, f, { head: 'deadbeef', status: ' M src/a.ts', summary: 'Incomplete tests' });
   assert.match(note, /Incomplete tests/);
@@ -74,8 +71,8 @@ test('handoff content is factual and failure hints are advisory', () => {
   assert.equal(classifyFailure('Permission denied'), 'permission-or-auth');
   assert.equal(classifyFailure('Syntax error'), 'unclassified');
 });
-test('failed feature can be handed to Muse without losing its task checkpoint', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'iwsdk-muse-batch-'));
+test('failed feature can be handed to OpenCode without losing its task checkpoint', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iwsdk-opencode-batch-'));
   git(dir, 'init', '-b', 'main');
   git(dir, 'config', 'user.name', 'Test User');
   git(dir, 'config', 'user.email', 'test@example.com');
@@ -92,11 +89,11 @@ test('failed feature can be handed to Muse without losing its task checkpoint', 
   state.features[0].status = 'failed';
   state.features[0].error = 'codex exited 1 (possible-usage-limit)';
   writeFileSync(statePath, JSON.stringify(state, null, 2));
-  await assert.rejects(main(['handoff', 'handoff-demo', 'first', '--backend', 'muse'], dir), /Explicit authorization/);
-  await main(['handoff', 'handoff-demo', 'first', '--backend', 'muse', '--allow-cross-provider', 'muse', '--approve'], dir);
+  await assert.rejects(main(['handoff', 'handoff-demo', 'first', '--backend', 'opencode'], dir), /Explicit authorization/);
+  await main(['handoff', 'handoff-demo', 'first', '--backend', 'opencode', '--allow-cross-provider', 'opencode', '--approve'], dir);
   const updated = JSON.parse(readFileSync(statePath, 'utf8'));
   assert.equal(updated.features[0].status, 'pending');
-  assert.equal(updated.features[0].backend, 'muse');
+  assert.equal(updated.features[0].backend, 'opencode');
   assert.equal(updated.features[0].handoffs.length, 1);
   const checkpoint = readFileSync(join(dir, '.git', 'agent-workflow', 'batches', 'handoff-demo', 'handoffs', 'first.md'), 'utf8');
   assert.match(checkpoint, /possible-usage-limit/);
@@ -127,7 +124,7 @@ test('handoff refuses dirty partial work without deleting it', async () => {
   state.features[0].error = 'usage limit';
   writeFileSync(statePath, JSON.stringify(state, null, 2));
   await assert.rejects(
-    main(['handoff', 'dirty-batch', 'first', '--backend', 'muse', '--allow-cross-provider', 'muse', '--approve'], dir),
+    main(['handoff', 'dirty-batch', 'first', '--backend', 'opencode', '--allow-cross-provider', 'opencode', '--approve'], dir),
     /Uncommitted work preserved/
   );
   assert.ok(existsSync(partial));

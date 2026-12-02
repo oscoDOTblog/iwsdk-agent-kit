@@ -13,6 +13,7 @@ Never enable it yourself; inspect agents:mode, and only use agents:subagents -- 
 For user-approved parallel work, plan isolated Git worktrees through the installed agent runner.
 Provider isolation is strict by default: use the backend in iwsdk-agent-kit.config.json
 for feature workers. If the active coordinator is detected, it must also match.
+With backend auto, identify the actual coordinating CLI using its session markers or an explicit IWSDK_AGENT_COORDINATOR value supplied for this session; do not guess or infer it from installed executables or API keys. An unresolved auto backend blocks worker execution, not init or doctor.
 Never silently invoke another provider CLI, including from a Codex or Claude session.
 Cross-provider plan/start/handoff needs user authorization naming the target provider
 and explicit --allow-cross-provider BACKEND --approve on EACH affected command.
@@ -117,8 +118,7 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     ['src/patch-iwsdk-gpu.mjs','scripts/patch-iwsdk-gpu.mjs'],
     ['templates/.codex/agents/feature_engineer.toml','.codex/agents/feature_engineer.toml'],
     ['templates/.claude/agents/feature-engineer.md','.claude/agents/feature-engineer.md'],
-    ['templates/.opencode/agents/feature-engineer.md','.opencode/agents/feature-engineer.md'],
-    ['templates/.agents/agents/feature-engineer.md','.agents/agents/feature-engineer.md']
+    ['templates/.opencode/agents/feature-engineer.md','.opencode/agents/feature-engineer.md']
   ];
   // Preflight the entire managed runner set before writing any files. A mixed
   // version (some scripts updated, others customized) can be worse than a

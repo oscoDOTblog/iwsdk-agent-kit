@@ -1,8 +1,8 @@
 # IWSDK Agent Kit
 
-A reusable, project-aware multi-agent development workflow for Meta IWSDK projects. Run **Codex**, **Claude Code**, **OpenCode**, or **Meta Muse Code** independently. Feature workers use isolated Git worktrees, with explicit review and integration gates.
+A reusable, project-aware multi-agent development workflow for Meta IWSDK projects. Run **Codex**, **Claude Code**, or **OpenCode** independently. Feature workers use isolated Git worktrees, with explicit review and integration gates.
 
-> **Experimental v0.6.0** — public GitHub-source package, not published to npm. The four CLI adapters are tested with local mock data only; authenticated model workers and Quest runtime testing have not been verified.
+> **Experimental v0.6.0** — public GitHub-source package, not published to npm. The three CLI adapters are tested with local mock data only; authenticated model workers and Quest runtime testing have not been verified.
 
 ## Install into an existing IWSDK project
 
@@ -23,9 +23,9 @@ the diff, run `npx iwsdk-agent-kit init --dry-run --force-managed`, then
 `.iwsdk-agent-kit-backups/`.
 
 **Provider isolation is strict by default.** Optional `"backend": "auto"`
-follows the detected coordinating CLI (Claude Code, Codex, or an explicit
-`IWSDK_AGENT_COORDINATOR=opencode|muse`). It refuses to guess when no harness
-is detected, and a planned batch never silently changes provider. The kit uses the `backend` from your project's `iwsdk-agent-kit.config.json` (normally `codex`) and blocks unexpected Claude/OpenCode/Muse workers at **plan and start**, including existing batches. To switch your default, edit that config; for a one-off cross-provider run, explicitly authorize the named backend at both steps. See [provider isolation](docs/provider-isolation.md).
+follows the detected coordinating CLI (Claude Code, Codex, OpenCode, or an explicit
+`IWSDK_AGENT_COORDINATOR` marker for the actual harness). It refuses to guess when no harness
+is detected for worker execution; `init` and `doctor` still work with unresolved auto settings, and a planned batch never silently changes provider. The kit uses the `backend` from your project's `iwsdk-agent-kit.config.json` (normally `codex`) and blocks unexpected Claude/OpenCode workers at **plan and start**, including existing batches. To switch your default, edit that config; for a one-off cross-provider run, explicitly authorize the named backend at both steps. See [provider isolation](docs/provider-isolation.md).
 
 **Already using the kit?** Re-run the install command to update the GitHub dependency, then inspect `npx iwsdk-agent-kit init --dry-run`. The installer now **preserves locally modified runner scripts**; inspect reported conflicts and review backups before any explicit `--force-managed` migration. Do not blindly replace custom worker/sandbox code. Review the diff and commit only the intended changes.
 
@@ -73,7 +73,7 @@ npm run agents:integrate -- example-batch --approve
 npm run agents:publish -- example-batch --approve
 ```
 
-To use `claude`, `opencode` or `muse` by default, first change `backend` in `iwsdk-agent-kit.config.json` to that provider. Set `"backend": "auto"` only when you deliberately want to follow the detected coordinating harness; the provider is pinned when the batch is planned. An unexpected provider is blocked unless the command includes `--allow-cross-provider BACKEND --approve`. The batch has a default backend, but an explicitly reviewed handoff can reassign a **stopped** feature to another CLI. Running `publish` pushes an integration branch and creates a PR; it never merges the PR.
+To use `claude` or `opencode` by default, first change `backend` in `iwsdk-agent-kit.config.json` to that provider. Set `"backend": "auto"` only when you deliberately want to follow the detected coordinating harness; the provider is pinned when the batch is planned. An unexpected provider is blocked unless the command includes `--allow-cross-provider BACKEND --approve`. The batch has a default backend, but an explicitly reviewed handoff can reassign a **stopped** feature to another CLI. Running `publish` pushes an integration branch and creates a PR; it never merges the PR.
 
 ## Optional Conductor Mode (v0.5)
 
@@ -118,35 +118,20 @@ npm run agents:review-prompt -- example-batch pickup
 
 - **Usage:** parses locally reported token/cache metrics per provider and feature attempt. Unknown data remains `n/a`; it cannot read subscription quotas or billable cost.
 - **Cache-friendly prompts:** stable role/project prefix, dynamic task details last, bounded project context and compact checkpoints.
-- **Model pinning:** optionally set `workerModels` for Codex, Claude or OpenCode in `iwsdk-agent-kit.config.json`. Models are snapshotted at planning and fixed for each attempt; Muse pins are not yet supported.
+- **Model pinning:** optionally set `workerModels` for Codex, Claude or OpenCode in `iwsdk-agent-kit.config.json`. Models are snapshotted at planning and fixed for each attempt.
 - **Read-only cache audit:** identifies potential Claude settings/skill/MCP cache breakers without changing permissions or revealing endpoint values.
 - **Isolated review prompts:** generates a separate, bounded review assignment for you to run in a new CLI session. It does not launch another provider or replace the normal review gates.
 
 See the [token efficiency guide](docs/token-efficiency.md) for configuration, limitations and examples.
 
-## Muse Code and quota handoffs
+## Explicit quota handoffs
 
-Install Muse Code separately (macOS/Linux) and sign in once:
-
-```bash
-curl -fsSL https://dev.meta.ai/install.sh | sh
-muse --version
-muse
-```
-
-Set `"backend": "muse"` in the project config to use Muse by default. Alternatively, for a **one-off authorized** Muse batch from a Codex-configured project:
-
-```bash
-npm run agents:plan -- features.json --backend muse --allow-cross-provider muse --approve
-npm run agents:start -- example-batch --allow-cross-provider muse --approve
-```
-
-If Codex/Claude/OpenCode/Muse stops due to a usage limit, **there is no automatic failover**. Inspect the worker's checkpoint and any partial changes, commit reviewed partial work, then explicitly switch the stopped feature:
+If Codex/Claude/OpenCode stops due to a usage limit, **there is no automatic failover**. Inspect the worker's checkpoint and any partial changes, commit reviewed partial work, then explicitly switch the stopped feature:
 
 ```bash
 npm run agents:checkpoint -- example-batch pickup
-npm run agents:handoff -- example-batch pickup --backend muse --allow-cross-provider muse --approve
-npm run agents:start -- example-batch --allow-cross-provider muse --approve
+npm run agents:handoff -- example-batch pickup --backend opencode --allow-cross-provider opencode --approve
+npm run agents:start -- example-batch --allow-cross-provider opencode --approve
 ```
 
 The kit maintains a version-controlled `AGENT_CONTEXT.md` for project facts and local per-feature checkpoints in Git's common directory. Each worker receives both in its prompt. Active work gets best-effort Git-state snapshots roughly every 60 seconds; hidden model state is not transferred.
@@ -165,7 +150,7 @@ See [handoff and upgrade guide](docs/handoff.md) and [provider isolation policy]
 - Permission allowlists are not operating-system security boundaries.
 - The workflow requires Linux, macOS or WSL; native Windows is not tested.
 - The installer does not overwrite existing agent definition files; review reported conflicts. It backs up changed managed scripts and instructions.
-- The package is not yet an npm registry release and the toolkit has not been tested with authenticated live AI workers, including Muse.
+- The package is not yet an npm registry release and the toolkit has not been tested with authenticated live AI workers.
 - Token parsing and cache audit behavior are best-effort and CLI-version-dependent; unknown metrics are not evidence of zero usage.
 
 See [security](docs/security.md) and [architecture](docs/architecture.md). MIT licensed.

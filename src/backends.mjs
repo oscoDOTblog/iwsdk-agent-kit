@@ -1,7 +1,7 @@
 // A batch has one default CLI; explicit, reviewed handoffs can change a stopped feature's CLI.
-export const BACKENDS = Object.freeze(['codex', 'claude', 'opencode', 'muse']);
+export const BACKENDS = Object.freeze(['codex', 'claude', 'opencode']);
 export function backendName(value = 'codex') {
-  if (!BACKENDS.includes(value)) throw new Error(`Unsupported agent backend: ${value}. Choose codex, claude, opencode or muse.`);
+  if (!BACKENDS.includes(value)) throw new Error(`Unsupported agent backend: ${value}. Choose codex, claude or opencode.`);
   return value;
 }
 export function backendRole(value = 'codex') {
@@ -9,7 +9,6 @@ export function backendRole(value = 'codex') {
     codex: '.codex/agents/feature_engineer.toml',
     claude: '.claude/agents/feature-engineer.md',
     opencode: '.opencode/agents/feature-engineer.md',
-    muse: '.agents/agents/feature-engineer.md',
   }[backendName(value)];
 }
 const CLAUDE_TOOLS = [
@@ -26,7 +25,6 @@ export function workerInvocation(value, feature, common, prompt, options = {}) {
   if (model !== null && (typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(model))) {
     throw new Error('Invalid model identifier');
   }
-  if (backend === 'muse' && model) throw new Error('Model pinning for Muse is not verified');
   if (backend === 'codex') return {
     command: 'codex',
     args: ['exec', ...(model ? ['-m', model] : []), '--strict-config', '--sandbox', 'workspace-write', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false',
@@ -39,12 +37,6 @@ export function workerInvocation(value, feature, common, prompt, options = {}) {
     args: ['-p', ...(model ? ['--model', model] : []), '--agent', 'feature-engineer', '--output-format', 'json', '--permission-mode', 'dontAsk',
       '--allowedTools', ...CLAUDE_TOOLS, '--disallowedTools', 'mcp__*'],
     stdin: prompt,
-  };
-  if (backend === 'muse') return {
-    command: 'muse',
-    // Headless Muse Code: keep its OS sandbox enabled. Never use --yolo.
-    args: ['exec', '--disable-approval', '--max-model-steps', '48', prompt],
-    stdin: '',
   };
   // OpenCode agent grants only listed commands. Do not use --auto.
   return {
@@ -76,12 +68,6 @@ export function parseWorkerResult(value, raw) {
   const parsed = raw.trim().split(/\r?\n/).map(line => {
     try { return JSON.parse(line); } catch { return null; }
   }).filter(Boolean);
-  if (backend === 'muse') {
-    // Plain-text muse exec output; the worker checks the process exit status,
-    // committed diff and later integration tests independently.
-    if (!raw.trim()) throw new Error('Muse returned an empty report; inspect worker.jsonl');
-    return raw.trim();
-  }
   if (backend === 'claude') {
     const report = parsed.findLast(e => e.type === 'result') ?? parsed.at(-1);
     if (!report || report.is_error || (report.subtype && report.subtype !== 'success') ||

@@ -1,6 +1,6 @@
 # Cross-harness context and safe handoff
 
-IWSDK Agent Kit supports **Codex, Claude Code, OpenCode, and Meta Muse Code**.
+IWSDK Agent Kit supports **Codex, Claude Code, and OpenCode**.
 The configured backend in `iwsdk-agent-kit.config.json` is the default and
 is enforced at plan, start, retry and handoff. A stopped feature can be
 explicitly handed to a different backend using a named, per-command override. The kit does **not** automatically rerun a task
@@ -21,18 +21,7 @@ agent definitions. It backs up changed managed files to
 then commit the intended project changes. A nonzero exit code 2 means existing
 unmanaged files were preserved; it is not permission to overwrite them.
 
-Muse Code is installed **separately** from this kit:
-
-```bash
-curl -fsSL https://dev.meta.ai/install.sh | sh
-muse --version
-muse  # one-time interactive sign-in
-```
-
-Meta's documentation: https://dev.meta.ai/docs/muse-code and
-https://dev.meta.ai/docs/muse-code/extending
-
-Other backends require their own installed and authenticated CLIs.
+Each backend requires its own installed and authenticated CLI.
 
 ## Shared project context
 
@@ -87,11 +76,11 @@ is advisory; log text is not proof of a specific provider limit.
 3. Reassign the stopped feature to an installed/authenticated backend:
 
 ```bash
-npm run agents:handoff -- example-batch pickup --backend muse --allow-cross-provider muse --approve
-npm run agents:start -- example-batch --allow-cross-provider muse --approve
+npm run agents:handoff -- example-batch pickup --backend opencode --allow-cross-provider opencode --approve
+npm run agents:start -- example-batch --allow-cross-provider opencode --approve
 ```
 
-Other targets: `codex`, `claude`, `opencode`. The next worker gets the
+Other targets: `codex`, `claude`. The next worker gets the
 same assignment, shared project context, and the previous checkpoint.
 The coordinator refuses a handoff while the worker is still alive or its
 worktree is dirty. Provider isolation also blocks an unauthorized cross-provider
@@ -103,20 +92,6 @@ increase spend on another provider.
 a model may have partially edited files or committed code before failing.
 Blind retries can duplicate changes, consume credits, or damage work. A future
 opt-in policy could automate only validated, clean-worktree quota cases.
-
-## Muse's own subagents
-
-Muse Code supports native subagents and custom agent definitions; the kit
-installs a project-level Muse role under `.agents/agents/`. The **kit's
-worker runs are intentionally single-task**, because the kit itself already
-allocates isolated Git worktrees and owns concurrency and integration gates.
-Avoid nested worktree coordinators. Muse's native workflows can still be used
-independently in interactive sessions where appropriate.
-
-Muse headless execution uses `muse exec --disable-approval` with its OS
-sandbox **enabled**. The kit never uses `--yolo`. A zero exit code alone
-does not prove the feature works; the coordinator still requires commits,
-review, and project tests.
 
 ## Compact context for worker restarts (v0.4)
 

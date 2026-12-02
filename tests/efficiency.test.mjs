@@ -43,7 +43,7 @@ test('Codex counts turn usage without double-counting cumulative token_count eve
     total_token_usage: { input_tokens: 120, cached_input_tokens: 70, output_tokens: 18 } } });
   assert.equal(extractUsage('codex', cumulative).inputTokens, 120);
 });
-test('OpenCode step usage is aggregated; unsupported Muse data remains unknown', () => {
+test('OpenCode step usage is aggregated; missing usage data remains unknown', () => {
   const raw = jsonl(
     { type: 'message.updated', part: { tokens: { input: 1000 } } },
     { type: 'step_finish', part: { tokens: { input: 20, output: 3, cache: { read: 5, write: 2 } } } },
@@ -53,7 +53,7 @@ test('OpenCode step usage is aggregated; unsupported Muse data remains unknown',
   assert.equal(result.outputTokens, 7);
   assert.equal(result.cacheReadTokens, 13);
   assert.equal(result.cacheHitRatio, null);
-  assert.equal(extractUsage('muse', 'Done').inputTokens, null);
+  assert.equal(extractUsage('opencode', 'Done').inputTokens, null);
 });
 test('unknown attempts are not reported as zero and cross-provider attempts retain their origin', () => {
   const base = dir('iwsdk-usage-'), directory = join(base, 'batch');
@@ -103,9 +103,9 @@ test('model pins and context budgets are opt-in and validated before a worker st
   assert.deepEqual(codex.args.slice(0, 3), ['exec', '-m', 'gpt-5.3-codex']);
   assert.ok(workerInvocation('claude', f, '/tmp/git', 'Task', { model: 'opus' }).args.includes('--model'));
   assert.ok(workerInvocation('opencode', f, '/tmp/git', 'Task', { model: 'provider/model' }).args.includes('--model'));
-  assert.throws(() => workerInvocation('muse', f, '/tmp/git', 'Task', { model: 'any' }), /not verified/);
-  writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), JSON.stringify({ workerModels: { muse: 'model' } }));
-  assert.throws(() => readPromptSettings(root), /not verified/);
+  assert.throws(() => workerInvocation('unsupported', f, '/tmp/git', 'Task', { model: 'any' }), /Unsupported agent backend/);
+  writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), JSON.stringify({ workerModels: { unsupported: 'model' } }));
+  assert.throws(() => readPromptSettings(root), /Unsupported agent backend/);
   writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), JSON.stringify({ promptContextBudget: { handoffChars: -1 } }));
   assert.throws(() => readPromptSettings(root), /500..16000/);
 });

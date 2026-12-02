@@ -27,8 +27,6 @@ worker logs remain local in Git's common directory.
 - **OpenCode**: sum step-finish token reports. Cache read/write values are
   reported when present, but no cache hit percentage is inferred because
   token accounting varies by provider.
-- **Muse**: token metrics remain unavailable until a documented, tested
-  machine-readable schema exists.
 
 A missing log, unsupported CLI version, or partial worker failure may yield
 unknown metrics. No token usage is invented and no model call is made by
@@ -122,7 +120,6 @@ The config is validated and snapshotted at **plan**. Existing batches keep
 their planned model selections even if the project config changes later.
 Pins are passed as CLI arguments at worker launch: Codex -m, Claude --model,
 OpenCode --model. The kit does not implement mid-attempt model switching.
-Muse model selection is not yet verified and a Muse pin is rejected.
 
 Provider isolation remains strict: model pinning does **not** grant permission
 to use another provider.

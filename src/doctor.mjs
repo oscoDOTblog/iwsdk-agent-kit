@@ -15,10 +15,10 @@ export function inspectProject(root = process.cwd()) {
     root, git: git.status === 0 ? git.stdout.trim() : null,
     node: process.version, language: existsSync(join(root, 'tsconfig.json')) ? 'TypeScript' : 'unknown',
     sdk, scripts: pkg.scripts ?? {}, manifest: manifest ?? 'not found',
-    providerPolicy: readProviderPolicy(root),
+    providerPolicy: readProviderPolicy(root, process.env, { allowUnresolved: true }),
     promptSettings: readPromptSettings(root),
     conductor: readConductorConfig(root),
     capabilities: manifest?.world?.features ?? 'unknown',
-    notes: ['IWSDK capabilities are detected, not modified', 'Unknown settings require manual verification', 'Provider isolation is strict; active coordinator detection is best-effort and project backend is the fallback'],
+    notes: ['IWSDK capabilities are detected, not modified', 'Unknown settings require manual verification', 'Provider isolation is strict; named backends are the fallback, while unresolved auto blocks worker execution'],
   };
 }

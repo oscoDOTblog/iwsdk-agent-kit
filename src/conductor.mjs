@@ -89,7 +89,7 @@ export async function conduct(cwd, id, flags = []) {
   const raw = readConductorConfig(repo);
   if (!raw.enabled) throw new Error('Conductor is disabled; set conductor.enabled=true to opt in');
   // Resolve only for AI roles. A deterministic-only conductor can run with
-  // OpenCode/Muse workers without invoking an unsupported AI coordinator.
+  // OpenCode workers without invoking an unsupported AI coordinator.
   const config = resolveConductorProvider(raw, readProviderPolicy(repo).coordinator);
   return withLock(directory, async () => {
     let state = currentState(directory);
