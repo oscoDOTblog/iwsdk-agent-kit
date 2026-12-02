@@ -1,4 +1,4 @@
-# Provider isolation (Codex / Claude Code / OpenCode / Muse)
+# Provider isolation (Codex / Claude Code / OpenCode)
 
 The kit runs **only the project's configured CLI backend by default**.
 It never automatically spends another provider's allowance when the selected
@@ -22,7 +22,7 @@ Keep your existing `baseBranch`, `maxConcurrency` and other config keys.
 The installer does **not** replace existing configuration. Older configs
 without `providerIsolation` also enforce strict isolation.
 
-Set `backend` to `claude`, `opencode` or `muse` when you deliberately
+Set `backend` to `claude` or `opencode` when you deliberately
 want that provider's workers by default. This setting governs the **kit's
 worker launcher**, not the model in your interactive chat session.
 
@@ -30,10 +30,10 @@ When available, the kit additionally checks known coordinator environment
 markers: `CODEX_THREAD_ID` for Codex, `CLAUDECODE` for Claude Code, and
 `OPENCODE=1` or `OPENCODE_SESSION_ID` for OpenCode.
 You can explicitly identify the active coordinator with
-`IWSDK_AGENT_COORDINATOR=opencode` (or `muse`, `codex`, `claude`).
+`IWSDK_AGENT_COORDINATOR=opencode` (or `codex`, `claude`).
 If detection and project configuration disagree, a run is blocked unless
 explicitly overridden. Detection is best-effort; **the project config is the
-authoritative fallback**, especially for OpenCode and Muse.
+authoritative fallback**, when session markers are absent.
 
 ```bash
 npx iwsdk-agent-kit doctor
@@ -56,16 +56,15 @@ the batch. This is an **opt-in** setting, not cross-provider fallback:
 | Codex | `CODEX_THREAD_ID` |
 | Claude Code | `CLAUDECODE` |
 | OpenCode | `OPENCODE=1` or `OPENCODE_SESSION_ID` (or explicit coordinator) |
-| Muse | `IWSDK_AGENT_COORDINATOR=muse` |
 
-An explicit `IWSDK_AGENT_COORDINATOR=codex|claude|opencode|muse` is also
+An explicit `IWSDK_AGENT_COORDINATOR=codex|claude|opencode` is also
 supported. Conflicting known markers fail closed. Missing detection blocks
 planning and execution, but `init` and `doctor` work without an active harness;
 `doctor` reports `configuredBackend: null` and an actionable warning. The
 coordinator marker is a **caller assertion**, not an authentication mechanism.
 
-In Muse or a shell that strips session markers, launch your actual coordinating
-CLI with a session-scoped marker, for example `IWSDK_AGENT_COORDINATOR=muse muse`.
+In a shell that strips session markers, launch your actual coordinating
+CLI with a session-scoped marker, for example `IWSDK_AGENT_COORDINATOR=opencode opencode`.
 Do not export a fixed coordinator globally if you switch harnesses. From an
 ordinary terminal with no coordinating CLI, choose a named project backend if
 you deliberately want workers from that provider; do not guess based on PATH,
@@ -76,7 +75,7 @@ different CLI is blocked by strict isolation unless the user explicitly
 authorizes that provider for that command. `conductor.provider: "auto"`
 also works for optional AI planner/verifier roles, but those roles currently
 support only Claude and Codex. Disable `aiPlanning` and `aiVerification`
-for OpenCode/Muse workers.
+for OpenCode workers.
 
 ## Upgrade safety
 
@@ -90,15 +89,15 @@ and custom agent files remain preserved.
 
 ## Deliberate cross-provider execution
 
-If you explicitly authorize using Muse workers while Codex is the project
-default, name Muse on **both** commands:
+If you explicitly authorize using OpenCode workers while Codex is the project
+default, name OpenCode on **both** commands:
 
 ```bash
-npm run agents:plan -- features.json --backend muse \
-  --allow-cross-provider muse --approve
+npm run agents:plan -- features.json --backend opencode \
+  --allow-cross-provider opencode --approve
 
 npm run agents:start -- my-batch --approve \
-  --allow-cross-provider muse
+  --allow-cross-provider opencode
 ```
 
 Authorization at planning is **not inherited** by a later start. Each start
@@ -110,11 +109,11 @@ After a quota failure, preserve the stopped worker's worktree, inspect its
 checkpoint and commit reviewed partial changes before an intentional handoff:
 
 ```bash
-npm run agents:handoff -- my-batch my-feature --backend muse \
-  --allow-cross-provider muse --approve
+npm run agents:handoff -- my-batch my-feature --backend opencode \
+  --allow-cross-provider opencode --approve
 
 npm run agents:start -- my-batch --approve \
-  --allow-cross-provider muse
+  --allow-cross-provider opencode
 ```
 
 No provider is switched automatically. No authorization is stored as a
@@ -149,3 +148,7 @@ from the coordinator's execution environment.
 
 The kit cannot read actual subscription usage or provider billing. It only
 controls which CLI executable its workers launch.
+
+## Upgrading older provider configurations
+
+Only `codex`, `claude`, `opencode`, and `auto` are accepted as project backend settings. Replace any retired backend setting and remove its model pin before upgrading. Existing stopped batches and historical records are not silently rewritten; review their checkpoints and preserve their worktrees before reassigning or replanning. Existing custom agent files are not deleted by the installer.

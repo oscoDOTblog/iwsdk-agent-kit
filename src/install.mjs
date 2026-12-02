@@ -118,8 +118,7 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     ['src/patch-iwsdk-gpu.mjs','scripts/patch-iwsdk-gpu.mjs'],
     ['templates/.codex/agents/feature_engineer.toml','.codex/agents/feature_engineer.toml'],
     ['templates/.claude/agents/feature-engineer.md','.claude/agents/feature-engineer.md'],
-    ['templates/.opencode/agents/feature-engineer.md','.opencode/agents/feature-engineer.md'],
-    ['templates/.agents/agents/feature-engineer.md','.agents/agents/feature-engineer.md']
+    ['templates/.opencode/agents/feature-engineer.md','.opencode/agents/feature-engineer.md']
   ];
   // Preflight the entire managed runner set before writing any files. A mixed
   // version (some scripts updated, others customized) can be worse than a

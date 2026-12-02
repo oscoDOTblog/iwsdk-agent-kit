@@ -53,8 +53,8 @@ test('recognizes known active coordinators and rejects ambiguous signals', () =>
     { backend: 'codex', source: 'CODEX_THREAD_ID' });
   assert.deepEqual(detectCoordinator({ CLAUDECODE: '1' }),
     { backend: 'claude', source: 'CLAUDECODE' });
-  assert.deepEqual(detectCoordinator({ IWSDK_AGENT_COORDINATOR: 'muse' }),
-    { backend: 'muse', source: 'IWSDK_AGENT_COORDINATOR' });
+  assert.deepEqual(detectCoordinator({ IWSDK_AGENT_COORDINATOR: 'opencode' }),
+    { backend: 'opencode', source: 'IWSDK_AGENT_COORDINATOR' });
   assert.deepEqual(detectCoordinator({ OPENCODE: '1' }), { backend: 'opencode', source: 'OPENCODE' });
   assert.deepEqual(detectCoordinator({ OPENCODE: '1', OPENCODE_SESSION_ID: 'ses_123' }), { backend: 'opencode', source: 'OPENCODE_SESSION_ID' });
   assert.deepEqual(detectCoordinator({ OPENCODE: '0', OPENCODE_SESSION_ID: ' ' }), null);
@@ -75,13 +75,13 @@ test('default policy locks the project provider and never silently permits a sec
     /Provider isolation blocked start/);
   assert.throws(() => enforceProviderIsolation(policy, ['claude'], ['--allow-cross-provider', 'claude'], 'start'),
     /Provider isolation blocked start/);
-  assert.throws(() => enforceProviderIsolation(policy, ['claude'], ['--allow-cross-provider', 'muse', '--approve'], 'start'),
+  assert.throws(() => enforceProviderIsolation(policy, ['claude'], ['--allow-cross-provider', 'opencode', '--approve'], 'start'),
     /Provider isolation blocked start/);
   assert.throws(() => enforceProviderIsolation(policy, ['claude'], ['--allow-cross-provider', '--approve'], 'start'),
     /requires a named backend/);
   assert.deepEqual(enforceProviderIsolation(policy, ['codex', 'claude'],
     ['--allow-cross-provider', 'claude', '--approve'], 'start').explicitCrossProviderApprovals, ['claude']);
-  assert.throws(() => enforceProviderIsolation(policy, ['claude', 'muse'],
+  assert.throws(() => enforceProviderIsolation(policy, ['claude', 'opencode'],
     ['--allow-cross-provider', 'claude', '--approve'], 'start'), /Provider isolation blocked/);
 });
 
@@ -181,9 +181,10 @@ test('backend auto follows the detected harness but never guesses or switches a 
   assert.equal(resolveConfiguredBackend(undefined, { backend: 'claude' }), 'codex');
   assert.equal(resolveConfiguredBackend('auto', { backend: 'claude' }), 'claude');
   assert.equal(resolveConfiguredBackend('auto', { backend: 'opencode' }), 'opencode');
-  assert.equal(resolveConfiguredBackend('auto', { backend: 'muse' }), 'muse');
+  assert.throws(() => resolveConfiguredBackend('unsupported', null), /Unsupported agent backend/);
+  assert.throws(() => detectCoordinator({ IWSDK_AGENT_COORDINATOR: 'unsupported' }), /Unsupported agent backend/);
   assert.throws(() => resolveConfiguredBackend('auto', null), /none was detected/);
-  for (const provider of ['codex', 'claude', 'opencode', 'muse']) {
+  for (const provider of ['codex', 'claude', 'opencode']) {
     const dir = createRepo('auto');
     const policy = readProviderPolicy(dir, { IWSDK_AGENT_COORDINATOR: provider });
     assert.equal(policy.configuredBackend, provider);

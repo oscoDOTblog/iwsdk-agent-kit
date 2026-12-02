@@ -5,7 +5,7 @@ The kit has three parts: a project-aware installer, a diagnostic command, and a 
 - `src/install.mjs` installs agent instructions and the runner without replacing unmanaged instructions.
 - `src/doctor.mjs` reports SDK/package capabilities without changing them.
 - `src/orchestrator.mjs` plans, schedules, collects, reviews and integrates independent feature workers.
-- `src/backends.mjs` selects Codex, Claude Code, OpenCode or Muse Code. A strict project policy
+- `src/backends.mjs` selects Codex, Claude Code or OpenCode. A strict project policy
   allows only the configured provider by default and checks any detected active coordinator.
 
 Batch state and logs live under Git's common directory. Feature branches and worktrees are isolated. Independent emulators may run in dedicated worktrees with distinct configured ports and workspace-scoped leases; shared XR/browser and physical headset sessions must still be serialized. Integration requires review evidence and existing project validation scripts. Publication requires an explicit approval and opens a PR rather than merging it.

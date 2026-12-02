@@ -7,7 +7,6 @@ const safeModel = /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/;
 export function validateModelPin(backend, model) {
   backendName(backend);
   if (typeof model !== 'string' || !safeModel.test(model)) throw new Error('Invalid worker model identifier for ' + backend);
-  if (backend === 'muse') throw new Error('Model pinning is not verified for Muse; omit workerModels.muse');
   return model;
 }
 export function readPromptSettings(root) {

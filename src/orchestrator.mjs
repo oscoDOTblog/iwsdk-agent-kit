@@ -480,7 +480,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
         const f = state.features.find(x => x.id === flags[0]);
         if (!f || !['failed', 'blocked', 'interrupted'].includes(f.status) || attemptAlive(f)) fail('Only stopped failed/blocked/interrupted workers may be retried');
         const newBackendAt = flags.indexOf('--backend');
-        if (command === 'handoff' && newBackendAt < 0) fail('Handoff requires --backend codex|claude|opencode|muse');
+        if (command === 'handoff' && newBackendAt < 0) fail('Handoff requires --backend codex|claude|opencode');
         const nextBackend = newBackendAt >= 0 ? backendName(flags[newBackendAt + 1]) : (f.backend ?? state.backend);
         const policy = readProviderPolicy(ctx.repo);
         const providerAuthorization = enforceProviderIsolation(policy, [nextBackend], flags, command);

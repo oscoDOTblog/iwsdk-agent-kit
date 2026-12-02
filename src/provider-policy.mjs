@@ -47,14 +47,14 @@ export function readProviderPolicy(repo, source = process.env, { allowUnresolved
 /**
  * Explicit opt-in: use the provider of the current coordinating CLI.
  * A missing/ambiguous coordinator must fail closed rather than spend on a guess.
- * OpenCode shell markers are supported; Muse or stripped environments need an explicit coordinator.
+ * OpenCode shell markers are supported; stripped environments need an explicit coordinator.
  * Once a batch is planned, its backend remains fixed in batch state.
  */
 export function resolveConfiguredBackend(value, coordinator) {
   if (value !== 'auto') return backendName(value ?? 'codex');
   if (!coordinator) {
     throw new Error('backend "auto" follows the coordinating CLI, but none was detected. ' +
-      'Set IWSDK_AGENT_COORDINATOR=codex|claude|opencode|muse or select a named backend. No worker was launched.');
+      'Set IWSDK_AGENT_COORDINATOR=codex|claude|opencode or select a named backend. No worker was launched.');
   }
   return backendName(coordinator.backend);
 }
@@ -64,7 +64,7 @@ function approvedTargets(flags) {
   for (let i = 0; i < flags.length; i++) {
     if (flags[i] !== '--allow-cross-provider') continue;
     if (!flags[i + 1] || flags[i + 1].startsWith('--')) {
-      throw new Error('--allow-cross-provider requires a named backend: codex|claude|opencode|muse');
+      throw new Error('--allow-cross-provider requires a named backend: codex|claude|opencode');
     }
     approved.add(backendName(flags[++i]));
   }
