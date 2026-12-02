@@ -27,7 +27,8 @@ want that provider's workers by default. This setting governs the **kit's
 worker launcher**, not the model in your interactive chat session.
 
 When available, the kit additionally checks known coordinator environment
-markers: `CODEX_THREAD_ID` for Codex and `CLAUDECODE` for Claude Code.
+markers: `CODEX_THREAD_ID` for Codex, `CLAUDECODE` for Claude Code, and
+`OPENCODE=1` or `OPENCODE_SESSION_ID` for OpenCode.
 You can explicitly identify the active coordinator with
 `IWSDK_AGENT_COORDINATOR=opencode` (or `muse`, `codex`, `claude`).
 If detection and project configuration disagree, a run is blocked unless
@@ -54,12 +55,21 @@ the batch. This is an **opt-in** setting, not cross-provider fallback:
 | --- | --- |
 | Codex | `CODEX_THREAD_ID` |
 | Claude Code | `CLAUDECODE` |
-| OpenCode | `IWSDK_AGENT_COORDINATOR=opencode` |
+| OpenCode | `OPENCODE=1` or `OPENCODE_SESSION_ID` (or explicit coordinator) |
 | Muse | `IWSDK_AGENT_COORDINATOR=muse` |
 
 An explicit `IWSDK_AGENT_COORDINATOR=codex|claude|opencode|muse` is also
-supported. Conflicting known markers or missing detection fail closed. The
+supported. Conflicting known markers fail closed. Missing detection blocks
+planning and execution, but `init` and `doctor` work without an active harness;
+`doctor` reports `configuredBackend: null` and an actionable warning. The
 coordinator marker is a **caller assertion**, not an authentication mechanism.
+
+In Muse or a shell that strips session markers, launch your actual coordinating
+CLI with a session-scoped marker, for example `IWSDK_AGENT_COORDINATOR=muse muse`.
+Do not export a fixed coordinator globally if you switch harnesses. From an
+ordinary terminal with no coordinating CLI, choose a named project backend if
+you deliberately want workers from that provider; do not guess based on PATH,
+installed credentials or the batch's requested backend.
 
 The resolved backend is stored when planning a batch; a later start from a
 different CLI is blocked by strict isolation unless the user explicitly

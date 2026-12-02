@@ -23,9 +23,9 @@ the diff, run `npx iwsdk-agent-kit init --dry-run --force-managed`, then
 `.iwsdk-agent-kit-backups/`.
 
 **Provider isolation is strict by default.** Optional `"backend": "auto"`
-follows the detected coordinating CLI (Claude Code, Codex, or an explicit
-`IWSDK_AGENT_COORDINATOR=opencode|muse`). It refuses to guess when no harness
-is detected, and a planned batch never silently changes provider. The kit uses the `backend` from your project's `iwsdk-agent-kit.config.json` (normally `codex`) and blocks unexpected Claude/OpenCode/Muse workers at **plan and start**, including existing batches. To switch your default, edit that config; for a one-off cross-provider run, explicitly authorize the named backend at both steps. See [provider isolation](docs/provider-isolation.md).
+follows the detected coordinating CLI (Claude Code, Codex, OpenCode, or an explicit
+`IWSDK_AGENT_COORDINATOR` marker for the actual harness, including Muse). It refuses to guess when no harness
+is detected for worker execution; `init` and `doctor` still work with unresolved auto settings, and a planned batch never silently changes provider. The kit uses the `backend` from your project's `iwsdk-agent-kit.config.json` (normally `codex`) and blocks unexpected Claude/OpenCode/Muse workers at **plan and start**, including existing batches. To switch your default, edit that config; for a one-off cross-provider run, explicitly authorize the named backend at both steps. See [provider isolation](docs/provider-isolation.md).
 
 **Already using the kit?** Re-run the install command to update the GitHub dependency, then inspect `npx iwsdk-agent-kit init --dry-run`. The installer now **preserves locally modified runner scripts**; inspect reported conflicts and review backups before any explicit `--force-managed` migration. Do not blindly replace custom worker/sandbox code. Review the diff and commit only the intended changes.
 

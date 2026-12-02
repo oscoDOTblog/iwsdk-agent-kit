@@ -13,6 +13,7 @@ Never enable it yourself; inspect agents:mode, and only use agents:subagents -- 
 For user-approved parallel work, plan isolated Git worktrees through the installed agent runner.
 Provider isolation is strict by default: use the backend in iwsdk-agent-kit.config.json
 for feature workers. If the active coordinator is detected, it must also match.
+With backend auto, identify the actual coordinating CLI using its session markers or an explicit IWSDK_AGENT_COORDINATOR value supplied for this session; do not guess or infer it from installed executables or API keys. An unresolved auto backend blocks worker execution, not init or doctor.
 Never silently invoke another provider CLI, including from a Codex or Claude session.
 Cross-provider plan/start/handoff needs user authorization naming the target provider
 and explicit --allow-cross-provider BACKEND --approve on EACH affected command.

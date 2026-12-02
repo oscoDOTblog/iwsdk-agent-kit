@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { detectCoordinator, readProviderPolicy, enforceProviderIsolation, resolveConfiguredBackend } from '../src/provider-policy.mjs';
 import { main } from '../src/orchestrator.mjs';
 import { install } from '../src/install.mjs';
+import { inspectProject } from '../src/doctor.mjs';
 
 function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -36,7 +37,7 @@ function statePath(dir) {
   return join(dir, '.git', 'agent-workflow', 'batches', 'provider-test', 'state.json');
 }
 function noCoordinatorEnv(fn) {
-  const names = ['IWSDK_AGENT_COORDINATOR', 'CODEX_THREAD_ID', 'CLAUDECODE'];
+  const names = ['IWSDK_AGENT_COORDINATOR', 'CODEX_THREAD_ID', 'CLAUDECODE', 'OPENCODE', 'OPENCODE_SESSION_ID'];
   const previous = names.map(name => process.env[name]);
   names.forEach(name => delete process.env[name]);
   return Promise.resolve().then(fn).finally(() => {
@@ -54,6 +55,12 @@ test('recognizes known active coordinators and rejects ambiguous signals', () =>
     { backend: 'claude', source: 'CLAUDECODE' });
   assert.deepEqual(detectCoordinator({ IWSDK_AGENT_COORDINATOR: 'muse' }),
     { backend: 'muse', source: 'IWSDK_AGENT_COORDINATOR' });
+  assert.deepEqual(detectCoordinator({ OPENCODE: '1' }), { backend: 'opencode', source: 'OPENCODE' });
+  assert.deepEqual(detectCoordinator({ OPENCODE: '1', OPENCODE_SESSION_ID: 'ses_123' }), { backend: 'opencode', source: 'OPENCODE_SESSION_ID' });
+  assert.deepEqual(detectCoordinator({ OPENCODE: '0', OPENCODE_SESSION_ID: ' ' }), null);
+  assert.deepEqual(detectCoordinator({ OPENCODE: 'false', META_API_KEY: 'fixture' }), null);
+  assert.throws(() => detectCoordinator({ OPENCODE: '1', CODEX_THREAD_ID: 'thread' }), /Conflicting coordinator/);
+  assert.deepEqual(detectCoordinator({ OPENCODE: '1', CODEX_THREAD_ID: 'thread', IWSDK_AGENT_COORDINATOR: 'codex' }), { backend: 'codex', source: 'IWSDK_AGENT_COORDINATOR' });
   assert.deepEqual(detectCoordinator({}), null);
   assert.throws(() => detectCoordinator({ CODEX_THREAD_ID: 'a', CLAUDECODE: '1' }),
     /Conflicting coordinator/);
@@ -204,7 +211,45 @@ test('auto backend freezes the planned provider; another harness cannot start it
   assert.equal(existsSync(state.features[0].worktree), false);
   const noCoordinator = spawnSync(process.execPath,
     [cli, 'batch', 'plan', 'features.json'], { cwd: createRepo('auto'), encoding: 'utf8',
-      env: { ...process.env, IWSDK_AGENT_COORDINATOR: '', CODEX_THREAD_ID: '', CLAUDECODE: '' } });
+      env: { ...process.env, IWSDK_AGENT_COORDINATOR: '', CODEX_THREAD_ID: '', CLAUDECODE: '', OPENCODE: '', OPENCODE_SESSION_ID: '' } });
   assert.notEqual(noCoordinator.status, 0);
   assert.match(noCoordinator.stderr, /none was detected/);
 });
+
+test('unresolved auto permits init and doctor but never authorizes worker execution', () =>
+  noCoordinatorEnv(async () => {
+    const dir = createRepo('auto');
+    const report = inspectProject(dir);
+    assert.equal(report.providerPolicy.configuredBackend, null);
+    assert.equal(report.providerPolicy.auto, true);
+    assert.match(report.providerPolicy.warning, /Auto backend unresolved/);
+    assert.throws(() => enforceProviderIsolation(report.providerPolicy, ['codex'], ['--approve'], 'start'), /Unresolved provider policy/);
+    const configPath = join(dir, 'iwsdk-agent-kit.config.json');
+    const original = readFileSync(configPath, 'utf8');
+    const preview = install(dir, { dryRun: true });
+    assert.ok(preview.some(x => x.action === 'create'));
+    assert.ok(!existsSync(join(dir, 'scripts', 'agents.mjs')));
+    assert.ok(!install(dir).some(x => x.action === 'conflict' && !/Existing unmanaged/.test(x.reason)));
+    assert.equal(readFileSync(configPath, 'utf8'), original);
+    // Use a fresh clean fixture for planning so installer-created files do not mask the failure.
+    const fresh = createRepo('auto');
+    await assert.rejects(main(['plan', 'features.json', '--backend', 'codex'], fresh), /none was detected/);
+    assert.equal(existsSync(statePath(fresh)), false);
+    const cli = join(process.cwd(), 'bin', 'iwsdk-agent-kit.mjs');
+    const child = spawnSync(process.execPath, [cli, 'doctor', '--target', dir], { encoding: 'utf8', env: process.env });
+    assert.equal(child.status, 0, child.stderr);
+    assert.equal(JSON.parse(child.stdout).providerPolicy.configuredBackend, null);
+  }));
+
+test('auto detects OpenCode without requiring an explicit coordinator override', () =>
+  noCoordinatorEnv(async () => {
+    process.env.OPENCODE = '1';
+    const dir = createRepo('auto');
+    await main(['plan', 'features.json'], dir);
+    const state = JSON.parse(readFileSync(statePath(dir), 'utf8'));
+    assert.equal(state.backend, 'opencode');
+    assert.equal(state.plannedProviderAuthorization.detectedCoordinator, 'opencode');
+    delete process.env.OPENCODE;
+    await assert.rejects(main(['start', 'provider-test', '--approve'], dir), /none was detected/);
+    assert.equal(existsSync(state.features[0].worktree), false);
+  }));
