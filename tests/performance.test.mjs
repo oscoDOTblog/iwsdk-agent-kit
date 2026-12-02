@@ -16,7 +16,7 @@ test('page cadence and Quest readings are separately summarized',()=>{
 test('only equivalent uncontended clean measurements can be compared',()=>{
   const a=row('a','2026-11-30T12:00:00Z',60), b=row('b','2026-12-01T12:00:00Z',72);
   assert.equal(comparable(a,b),true);
-  for(const change of [{source:'quest-vrapi'},{dirty:true},{uncontended:false},{build:'production'},{profile:'other'},{metrics:{fps:72,software:true,renderer:'ANGLE RTX'}}])
+  for(const change of [{source:'quest-vrapi'},{dirty:true},{uncontended:false},{build:'production'},{profile:'other'},{branch:'feature'},{sdk:'other'},{metrics:{fps:72,software:true,renderer:'ANGLE RTX'}}])
     assert.equal(comparable(a,{...b,...change}),false);
   assert.equal(previousComparable([a,b],b,true),a);
   assert.match(report([a,b],b.timestamp,()=> 'src/frame-cost.ts'),/\+12 FPS \(\+20%\)/);

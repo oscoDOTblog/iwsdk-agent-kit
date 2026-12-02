@@ -46,8 +46,8 @@ export function summarizePage(runs) {
 export function comparable(a,b) {
   return !a.dirty && !b.dirty && a.uncontended && b.uncontended &&
     !a.metrics.software && !b.metrics.software &&
-    JSON.stringify([a.source,a.profile,a.scenario,a.build,a.protocol,a.metrics.renderer,a.metrics.browser,a.metrics.viewport,a.metrics.dpr])===
-    JSON.stringify([b.source,b.profile,b.scenario,b.build,b.protocol,b.metrics.renderer,b.metrics.browser,b.metrics.viewport,b.metrics.dpr]);
+    JSON.stringify([a.branch,a.sdk,a.source,a.profile,a.scenario,a.build,a.protocol,a.metrics.renderer,a.metrics.browser,a.metrics.viewport,a.metrics.dpr])===
+    JSON.stringify([b.branch,b.sdk,b.source,b.profile,b.scenario,b.build,b.protocol,b.metrics.renderer,b.metrics.browser,b.metrics.viewport,b.metrics.dpr]);
 }
 export function previousComparable(rows,current,priorDay=false) {
   return rows.filter(r=>r.id!==current.id && r.timestamp < current.timestamp &&
@@ -92,22 +92,22 @@ function changedPaths(a,b) {
 }
 export function report(rows,now=new Date().toISOString(),paths=changedPaths) {
   const lines=['# Daily performance — '+day(now),'','UTC dates; measurements are observations, not proof of causation.','',
-    '| Date UTC | Source / scenario / profile | Build | Commit | FPS | Prior day Δ | Status |',
+    '| Date UTC | Source / scenario / profile | Branch / build | Commit | FPS | Prior day Δ | Status |',
     '| --- | --- | --- | --- | ---: | --- | --- |'];
   // Most recent observation per UTC day and protocol group, retaining raw samples.
   const daily=new Map();
-  for(const row of rows) daily.set(JSON.stringify([day(row.timestamp),row.source,row.scenario,row.profile,row.build,row.protocol]),row);
+  for(const row of rows) daily.set(JSON.stringify([day(row.timestamp),row.branch,row.source,row.scenario,row.profile,row.build,row.protocol]),row);
   for(const r of [...daily.values()].slice(-30)) {
     const prev=previousComparable(rows,r,true);
     const quality=r.dirty?'dirty':r.metrics.software?'software':!r.uncontended?'contention unknown':'eligible';
-    lines.push('| '+day(r.timestamp)+' | '+plain([r.source,r.scenario,r.profile].join(' / '))+' | '+plain(r.build)+' | '+r.commit.slice(0,8)+' | '+r.metrics.fps+' | '+(prev?delta(r,prev):'—')+' | '+quality+' |');
+    lines.push('| '+day(r.timestamp)+' | '+plain([r.source,r.scenario,r.profile].join(' / '))+' | '+plain(r.branch+' / '+r.build)+' | '+r.commit.slice(0,8)+' | '+r.metrics.fps+' | '+(prev?delta(r,prev):'—')+' | '+quality+' |');
   }
   if (!rows.some(r=>day(r.timestamp)===day(now))) lines.push('','No measurements recorded today. Do not reuse yesterday’s FPS as today’s result.');
   const latestByGroup=new Map();
-  for(const r of rows.filter(r=>day(r.timestamp)===day(now))) latestByGroup.set(JSON.stringify([r.source,r.scenario,r.profile,r.build,r.protocol]),r);
+  for(const r of rows.filter(r=>day(r.timestamp)===day(now))) latestByGroup.set(JSON.stringify([r.branch,r.source,r.scenario,r.profile,r.build,r.protocol]),r);
   for(const r of latestByGroup.values()) {
     const prev=previousComparable(rows,r);
-    lines.push('','## '+plain(r.source+' / '+r.scenario+' / '+r.profile),'','Commit: '+r.commit+'; branch: '+plain(r.branch)+'; SDK: '+plain(r.sdk)+'; build: '+plain(r.build),
+    lines.push('','## '+plain(r.branch+' / '+r.source+' / '+r.scenario+' / '+r.profile),'','Commit: '+r.commit+'; branch: '+plain(r.branch)+'; SDK: '+plain(r.sdk)+'; build: '+plain(r.build),
       'Metrics: '+plain(JSON.stringify(r.metrics)), 'Notes: '+(plain(r.note)||'none'));
     if(prev) lines.push('Previous comparable: '+prev.timestamp+' / '+prev.commit+' / '+delta(r,prev),
       'Candidate changed files: '+paths(prev.commit,r.commit),'Repeat under matching conditions before attributing a regression.');
