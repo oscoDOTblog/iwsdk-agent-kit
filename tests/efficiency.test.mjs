@@ -83,6 +83,9 @@ test('stable prefix stays identical across features while dynamic assignment rem
   assert.ok(b.startsWith(prefix));
   assert.ok(a.indexOf('Current assignment') > a.indexOf('Shared project context'));
   assert.ok(!prefix.includes('First checkpoint'));
+  assert.match(prefix, /IWSDK_RUNTIME_SCOPE=workspace/);
+  assert.match(prefix, /capture comparable before\/after FPS/);
+  assert.match(prefix, /Commit finished changes on the assigned branch\.\n- Report exact checks/);
   assert.match(a, /Keep the existing collision behavior/);
   assert.ok(boundedText('x'.repeat(200), 80).length <= 80);
 });
