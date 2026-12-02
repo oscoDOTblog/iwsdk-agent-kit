@@ -36,7 +36,7 @@ explicitly overridden. Detection is best-effort; **the project config is the
 authoritative fallback**, when session markers are absent.
 
 ```bash
-npx iwsdk-agent-kit doctor
+npx iwsdk-agent-kit doctor --pretty
 npm run agents:plan -- features.json
 npm run agents:start -- my-batch --approve
 ```

@@ -5,18 +5,20 @@ A reusable, project-aware multi-agent development workflow for Meta IWSDK projec
 > **Experimental v0.6.0** — public GitHub-source package, not published to npm. The three CLI adapters are tested with local mock data only; authenticated model workers and Quest runtime testing have not been verified.
 
 ## Install into an existing IWSDK project
-Navigate to project
-```bash
-cd /path/to/your-iwsdk-project
-```
 
-Run
-```bash
+From the project root:
+
+~~~bash
+cd /path/to/your-iwsdk-project
 npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
 npx iwsdk-agent-kit doctor
 npx iwsdk-agent-kit init --dry-run
 npx iwsdk-agent-kit init
-```
+npx iwsdk-agent-kit doctor
+npm run agents:mode
+~~~
+
+Review the preview before installing. Interactive terminals show concise diagnostics and grouped installation changes; captured output stays JSON for backward compatibility. Use `--pretty` for readable output in coding-agent sessions, `--verbose` for per-file details, or `--json` for automation. See [installation and troubleshooting](docs/installation.md) for examples, provider selection, SSH lockfiles and upgrade safety.
 
 The installer copies the runner into `scripts/`, installs project-local agent definitions, and merges a clearly delimited managed section into `AGENTS.md` and `CLAUDE.md`. It also creates `AGENT_CONTEXT.md` if missing. Existing unmanaged agent files are preserved and reported as conflicts. It adds `agents:*` scripts to `package.json`. The installer records SHA-256 hashes for installed runner scripts in
 `.iwsdk-agent-kit.manifest.json`. A clean manifest-matched script can be updated
