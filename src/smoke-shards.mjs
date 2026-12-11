@@ -20,8 +20,9 @@
 //     "firstPort": 8091 } }
 //
 // Safety: shard worktrees are never committed from and never removed here; only runtimes this script started are
-// stopped. The emulators share one GPU: if frame-timing smokes (swings, flicks, throws) fail only when sharded, use
-// fewer shards. Runtime smokes stay off while verification.runtimeSmokesEnabled is false.
+// stopped. The emulators share one GPU: mark a frame-timing smoke (swings, flicks, throws, short touch presses) that
+// fails only when sharded with `{ solo: true }` in the suite. It then runs after the parallel lanes, in shard 1, once
+// the other shards' runtimes have stopped. Runtime smokes stay off while verification.runtimeSmokesEnabled is false.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -112,29 +113,39 @@ async function main() {
   }
 
   const t0 = Date.now(); mkdirSync(join(root, 'artifacts', 'shards'), { recursive: true });
-  const codes = await Promise.all(lanes.map(lane => new Promise(done => {
-    lane.results = join(lane.cwd, 'artifacts', 'shards', `shard-${lane.index}.json`);
-    const log = createWriteStream(join(root, 'artifacts', 'shards', `shard-${lane.index}.log`));
-    const child = spawn('npm', ['run', '-s', settings.npmScript, '--', `--shard=${lane.index}/${shards}`, `--results=${lane.results}`, ...passthrough], { cwd: lane.cwd, env: lane.env });
+  // One suite invocation in a lane, its output logged to artifacts/shards/<label>.log and its summary lines relayed.
+  const runLane = (lane, label, args) => new Promise(done => {
+    const log = createWriteStream(join(root, 'artifacts', 'shards', `${label}.log`));
+    const child = spawn('npm', ['run', '-s', settings.npmScript, '--', ...args, ...passthrough], { cwd: lane.cwd, env: lane.env });
     let partial = '';
     const relay = chunk => {
       log.write(chunk); partial += chunk;
       const lines = partial.split('\n'); partial = lines.pop();
-      for (const line of lines) if (/^(=== |shard |PASS  |FAIL  |\d+\/\d+ smokes)/.test(line)) console.log(`[shard ${lane.index}] ${line}`);
+      for (const line of lines) if (/^(=== |shard |solo|PASS  |FAIL  |\d+\/\d+ smokes)/.test(line)) console.log(`[${label}] ${line}`);
     };
     child.stdout.on('data', relay); child.stderr.on('data', relay);
     child.on('close', code => { log.end(); done(code ?? 1); });
-  })));
-
-  for (const lane of lanes) if (lane.started && !keepUp) { console.log(`[shard ${lane.index}] stopping its runtime`); spawnSync('npm', ['run', '-s', 'dev:managed:down'], { cwd: lane.cwd, env: lane.env, stdio: 'inherit' }); }
+  });
+  const codes = await Promise.all(lanes.map(lane => {
+    lane.results = join(lane.cwd, 'artifacts', 'shards', `shard-${lane.index}.json`);
+    return runLane(lane, `shard-${lane.index}`, [`--shard=${lane.index}/${shards}`, `--results=${lane.results}`]);
+  }));
+  const stop = lane => { if (lane.started && !keepUp) { console.log(`[shard ${lane.index}] stopping its runtime`); spawnSync('npm', ['run', '-s', 'dev:managed:down'], { cwd: lane.cwd, env: lane.env, stdio: 'inherit' }); } };
+  // Entries marked { solo: true } run afterwards in shard 1 alone: the other shards' runtimes stop first, because an
+  // idle emulator page still renders.
+  for (const lane of lanes.slice(1)) stop(lane);
+  const soloResults = join(root, 'artifacts', 'shards', 'solo.json'); rmSync(soloResults, { force: true });
+  codes.push(await runLane(lanes[0], 'solo', ['--solo', `--results=${soloResults}`]));
+  stop(lanes[0]);
 
   let order = new Map();
   try { const { SUITE = [] } = await import(pathToFileURL(join(root, settings.suite)).href); order = new Map(SUITE.map(([name], i) => [name, i])); } catch { /* keep shard order */ }
-  const all = lanes.flatMap(lane => { try { return JSON.parse(readFileSync(lane.results, 'utf8')).map(r => ({ ...r, shard: lane.index })); } catch { return []; } });
+  const read = (file, shard) => { try { return JSON.parse(readFileSync(file, 'utf8')).map(r => ({ ...r, shard })); } catch { return []; } };
+  const all = [...lanes.flatMap(lane => read(lane.results, lane.index)), ...read(soloResults, 'solo')];
   all.sort((a, b) => (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0));
   recordTimes(all, join(root, TIMES_FILE));
   writeFileSync(join(root, 'artifacts', 'test-runtime.json'), JSON.stringify(all, null, 2) + '\n');
-  console.log('\n' + all.map(r => `${r.pass ? 'PASS' : 'FAIL'}  ${r.name}  (${r.seconds}s, shard ${r.shard})`).join('\n'));
+  console.log('\n' + all.map(r => `${r.pass ? 'PASS' : 'FAIL'}  ${r.name}  (${r.seconds}s, ${r.shard === 'solo' ? 'solo' : `shard ${r.shard}`})`).join('\n'));
   const failed = all.filter(r => !r.pass).length;
   const serial = Math.round(all.reduce((t, r) => t + r.seconds, 0) / 60); const wall = Math.round((Date.now() - t0) / 60000);
   console.log(`\n${all.length - failed}/${all.length} smokes passed; ${wall} min wall clock for ${serial} min of smokes across ${shards} shards`);

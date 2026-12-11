@@ -59,7 +59,11 @@ export function shardOf(entries, index, count, times = {}) {
 
 export const argValue = (argv, name) => argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 
-/** The entries one invocation runs after --tier, --only, --from and --shard (in that order). */
+/**
+ * The entries one invocation runs after --tier, --only, --from and --shard (in that order). Entries marked
+ * `{ solo: true }` (frame-timing-sensitive smokes that fail when another emulator shares the GPU) are left out of
+ * every --shard split; --solo selects only them, for the shard driver's solo pass after the parallel lanes.
+ */
 export function selectEntries(suite, { tiers = {}, argv = process.argv, times = readTimes() } = {}) {
   const tier = argValue(argv, 'tier'); const only = argValue(argv, 'only')?.split(',').filter(Boolean);
   const from = argValue(argv, 'from'); const shard = argValue(argv, 'shard');
@@ -72,6 +76,8 @@ export function selectEntries(suite, { tiers = {}, argv = process.argv, times = 
     if (name === from) started = true;
     return started && (!only || only.includes(name)) && (!tier || tiers[tier].includes(name));
   });
+  if (argv.includes('--solo')) entries = entries.filter(e => e[3]?.solo);
+  else if (shard) entries = entries.filter(e => !e[3]?.solo);
   if (shard) {
     const [i, n] = shard.split('/').map(Number);
     if (!(Number.isInteger(i) && Number.isInteger(n) && n >= 1 && i >= 1 && i <= n)) throw Error(`--shard=${shard}: expected i/N with 1 <= i <= N`);
@@ -90,7 +96,7 @@ export function runSuite({ suite, tiers = {}, prepare = () => { throw Error('thi
   const entries = selectEntries(suite, { tiers, argv, times: readTimes(timesFile) });
   const reuse = argv.includes('--reuse-prepare');
   const shard = argValue(argv, 'shard');
-  if (shard) log(`shard ${shard}: ${entries.map(e => e[0]).join(', ') || '(empty)'}`);
+  if (shard || argv.includes('--solo')) log(`${shard ? `shard ${shard}` : 'solo'}: ${entries.map(e => e[0]).join(', ') || '(empty)'}`);
   const results = []; let prepared = null;
   for (const [name, prepares, [smoke, ...args], options = {}] of entries) {
     log(`\n=== ${name}`);

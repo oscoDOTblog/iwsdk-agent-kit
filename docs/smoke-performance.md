@@ -100,7 +100,9 @@ same time. It needs a configuration block:
   started (`--keep-up` leaves them running).
 - **Results:** the driver merges results and timings back into this checkout.
 
-The emulators share one GPU. If smokes that depend on frame timing (swings, flicks, throws) fail only when sharded,
-run fewer shards. Dropped frames also swallow single taps: press until the state you expect appears (bounded,
+The emulators share one GPU. Smokes that depend on frame timing (swings, flicks, throws, short touch presses) can fail
+only when sharded. Mark them `{ solo: true }` in the suite. `--shard` splits leave them out, and after the parallel
+lanes the driver stops the other shards' runtimes (an idle emulator page still renders) and runs them in shard 1 with
+`--solo`. Dropped frames also swallow single taps: press until the state you expect appears (bounded,
 for example 4 tries), rather than tapping a fixed number of times. Runtime smokes stay off while
 `verification.runtimeSmokesEnabled` is `false`.

@@ -33,6 +33,15 @@ test('selection applies tier, only, from and shard, and rejects unknown names', 
   assert.throws(() => selectEntries(suite, { argv: ['--shard=3/2'], times: {} }), /expected i\/N/);
 });
 
+test('solo entries stay out of every shard and run only with --solo', () => {
+  const mixed = [['a', [], ['a.mjs']], ['b', [], ['b.mjs'], { solo: true }], ['c', [], ['c.mjs']], ['d', [], ['d.mjs'], { solo: true }]];
+  const shards = ['--shard=1/2', '--shard=2/2'].map(s => selectEntries(mixed, { argv: [s], times: {} }).map(e => e[0]));
+  assert.deepEqual(shards.flat().sort(), ['a', 'c']);
+  assert.deepEqual(selectEntries(mixed, { argv: ['--solo'], times: {} }).map(e => e[0]), ['b', 'd']);
+  assert.deepEqual(selectEntries(mixed, { argv: ['--solo', '--only=d,a'], times: {} }).map(e => e[0]), ['d']);
+  assert.deepEqual(selectEntries(mixed, { argv: [], times: {} }).map(e => e[0]), ['a', 'b', 'c', 'd']);
+});
+
 test('runSuite reuses a preparation only after a passing smoke with the same one, and records passing times', () => {
   const dir = mkdtempSync(join(tmpdir(), 'smoke-suite-'));
   mkdirSync(join(dir, 'scripts'));
