@@ -101,4 +101,6 @@ same time. It needs a configuration block:
 - **Results:** the driver merges results and timings back into this checkout.
 
 The emulators share one GPU. If smokes that depend on frame timing (swings, flicks, throws) fail only when sharded,
-run fewer shards. Runtime smokes stay off while `verification.runtimeSmokesEnabled` is `false`.
+run fewer shards. Dropped frames also swallow single taps: press until the state you expect appears (bounded,
+for example 4 tries), rather than tapping a fixed number of times. Runtime smokes stay off while
+`verification.runtimeSmokesEnabled` is `false`.
