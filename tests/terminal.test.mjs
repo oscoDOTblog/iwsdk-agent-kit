@@ -54,7 +54,7 @@ test('init pretty preview is read-only and JSON action list is preserved',()=>{
     assert.equal(preview.status,0,preview.stderr);
     assert.match(preview.stdout,/Preview complete — no files written/);
     assert.match(preview.stdout,/Runner scripts/);
-    assert.match(preview.stdout,/18 to create/);
+    assert.match(preview.stdout,/22 to create/);
     assert.ok(!preview.stdout.includes(root+'/scripts/'));
     assert.equal(readFileSync(join(root,'package.json'),'utf8'),original);
     assert.equal(existsSync(join(root,'scripts')),false);

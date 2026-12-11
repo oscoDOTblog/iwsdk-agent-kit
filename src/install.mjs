@@ -25,6 +25,7 @@ Before starting, confirm the installed IWSDK CLI supports workspace-local runtim
 From that worktree export IWSDK_RUNTIME_SCOPE=workspace (keep it set for all lifecycle and smoke commands), then use npm run dev:managed, npm run dev:managed:status, npm run runtime:smoke -- COMMAND, and npm run dev:managed:down. Confirm the reported URL/port and browser command readiness before input; stop only the runtime you started. IWSDK_DEV_PORT is metadata, not a port setting.
 Do not switch guard scopes for an existing runtime, adopt an unknown session, use another worktree's MCP endpoint, or restart/stop someone else's browser. If isolation cannot be established, report the blocker and request coordinated verification; never fall back to the active instance.
 Shared/manual browser sessions and physical headset access remain exclusive and coordinator-controlled; use the existing shared guard (default or IWSDK_RUNTIME_SCOPE=shared) for those sessions. Keep each lease across setup, input and evidence collection. Never bypass permissions or the cooperative guard.
+Keep runtime smokes fast and exact. Call the CLI through scripts/cli-sync.mjs (iwsdkSync/iwsdkRun keep one CLI worker; a process per call costs ~0.2 s), read several components in one ecs query, and poll by wall clock for the state you expect instead of fixed waits, checking the value you polled (a second read can miss short-lived state). Every failed check must print the value it saw. Never edit app source while smokes run (the dev server reloads the page mid-run). List smokes in a suite module run by scripts/smoke-suite.mjs: a small core tier for every change, the full suite before release or after wide changes, runtime:shards for parallel workspace-scoped shards when the GPU allows; mark reusePrepare only on smokes proven to pass after a sibling on the same prepared page.
 Track frame performance daily on the integration branch and before/after performance-sensitive changes: use perf:daily for prepared managed-browser scenarios, perf:quest for post-warmup VrApi logs, and perf:report for the daily summary. Use a stable scenario/profile (hardware, SDK/browser, refresh rate, resolution, build, content seed and settings), profiler off, and mark --uncontended only after checking other GPU loads are absent. Never compare emulator page cadence with Quest FPS; record blocked or missing runs explicitly, not estimates. Do not start paid agents, take over headsets or install schedulers automatically. Keep per-frame work allocation-free; check project-specific performance rules.
 Do not invent SDK APIs, overwrite unrelated work, or claim unexecuted tests.
 Do not push, merge or deploy without explicit approval.
@@ -116,6 +117,10 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     ['src/performance.mjs','scripts/performance.mjs'],
     ['src/performance-sample.mjs','scripts/performance-sample.mjs'],
     ['src/patch-iwsdk-gpu.mjs','scripts/patch-iwsdk-gpu.mjs'],
+    ['src/cli-sync.mjs','scripts/cli-sync.mjs'],
+    ['src/cli-sync-worker.mjs','scripts/cli-sync-worker.mjs'],
+    ['src/smoke-suite.mjs','scripts/smoke-suite.mjs'],
+    ['src/smoke-shards.mjs','scripts/smoke-shards.mjs'],
     ['templates/.codex/agents/feature_engineer.toml','.codex/agents/feature_engineer.toml'],
     ['templates/.claude/agents/feature-engineer.md','.claude/agents/feature-engineer.md'],
     ['templates/.opencode/agents/feature-engineer.md','.opencode/agents/feature-engineer.md']
@@ -182,6 +187,7 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     'runtime:smoke': 'node scripts/runtime-guard.mjs run --require-server --gpu-check --require-hardware --',
     'runtime:recover': 'node scripts/runtime-guard.mjs recover',
     'runtime:patch-gpu': 'node scripts/patch-iwsdk-gpu.mjs',
+    'runtime:shards': 'node scripts/smoke-shards.mjs',
     'perf:daily': 'node scripts/runtime-guard.mjs run --require-server -- node scripts/performance.mjs capture',
     'perf:quest': 'node scripts/performance.mjs quest',
     'perf:report': 'node scripts/performance.mjs report',

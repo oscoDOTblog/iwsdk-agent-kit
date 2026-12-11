@@ -1,0 +1,144 @@
+// Run a project's runtime smoke suite as N parallel, time-balanced shards, each against its own emulator.
+//
+//   npm run runtime:shards                       # 2 shards, whole suite
+//   npm run runtime:shards -- --shards=3 --tier=core
+//   npm run runtime:shards -- --keep-up          # leave the extra runtimes up for the next run
+//
+// Shard 1 runs in this checkout against its running managed runtime (start it first). Every other shard runs in a
+// persistent sibling worktree (`../<repo>-smoke-shard-<i>`, reused between runs) with its own workspace-scoped runtime
+// (IWSDK_RUNTIME_SCOPE=workspace) on its own port. Before each run that worktree is reset to this checkout's HEAD plus
+// its uncommitted and untracked (not ignored) files, so every shard tests exactly what is here. Shards split the suite
+// by the timing history (smoke-suite.mjs `shardOf`), copied to every worktree so all agree on the split. Remaining
+// arguments (--tier, --only, --from, --reuse-prepare) pass through to every shard.
+//
+// Configure in iwsdk-agent-kit.config.json:
+//   "verification": { "smokeShards": {
+//     "portEnv": "MY_DEV_PORT",          // required: the env var your vite.config reads for server.port
+//     "npmScript": "test:runtime",       // the guarded suite command (runs smoke-suite.mjs's runSuite)
+//     "suite": "scripts/test-runtime.mjs", // exports SUITE (for result order)
+//     "linkedIgnored": ["public/licensed"], // git-ignored inputs a fresh worktree needs; symlinked, never copied
+//     "firstPort": 8091 } }
+//
+// Safety: shard worktrees are never committed from and never removed here; only runtimes this script started are
+// stopped. The emulators share one GPU: if frame-timing smokes (swings, flicks, throws) fail only when sharded, use
+// fewer shards. Runtime smokes stay off while verification.runtimeSmokesEnabled is false.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { recordTimes, TIMES_FILE } from './smoke-suite.mjs';
+
+const root = process.cwd();
+const config = (() => { try { return JSON.parse(readFileSync(join(root, 'iwsdk-agent-kit.config.json'), 'utf8')); } catch { return {}; } })();
+const settings = { npmScript: 'test:runtime', suite: 'scripts/test-runtime.mjs', linkedIgnored: [], firstPort: 8091, ...(config.verification?.smokeShards ?? {}) };
+
+const sh = (cmd, args, options = {}) => {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64e6, ...options });
+  if (r.status !== 0) throw Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${r.stderr || r.stdout}`);
+  return r.stdout;
+};
+const git = (args, cwd = root) => sh('git', args, { cwd });
+const sleep = s => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
+const fileHash = file => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : '';
+const portFree = port => new Promise(done => { const s = createServer().once('error', () => done(false)).once('listening', () => s.close(() => done(true))).listen(port, '0.0.0.0'); });
+const workspaceEnv = port => ({ ...process.env, IWSDK_RUNTIME_SCOPE: 'workspace', [settings.portEnv]: String(port), IWSDK_DEV_PORT: String(port) });
+const guard = (cwd, env, ...args) => spawnSync(process.execPath, ['scripts/runtime-guard.mjs', ...args], { cwd, env, encoding: 'utf8', maxBuffer: 64e6 }).stdout ?? '';
+const serverRecorded = (cwd, env) => { try { return Boolean(JSON.parse(guard(cwd, env, 'status')).server); } catch { return false; } };
+/** browserCommandReady and the port the runtime really serves (Vite may move to the next free port). */
+function devStatus(cwd, env) {
+  const text = guard(cwd, env, 'dev', 'status');
+  return { ready: /"browserCommandReady":\s*true/.test(text), port: Number(text.match(/"localUrl":\s*"https?:\/\/[^:/]+:(\d+)/)?.[1] ?? 0) };
+}
+
+/** Reset a shard worktree to HEAD plus this checkout's uncommitted and untracked files; link ignored inputs. */
+function syncWorktree(dir) {
+  const head = git(['rev-parse', 'HEAD']).trim();
+  if (!existsSync(dir)) git(['worktree', 'add', '--detach', dir, head]);
+  git(['checkout', '--detach', '--force', head], dir);
+  git(['clean', '-fd', '--quiet'], dir); // untracked but not ignored only: node_modules, runtime state and links stay
+  for (const file of git(['ls-files', '-z', '--modified', '--others', '--exclude-standard']).split('\0').filter(Boolean)) {
+    if (!existsSync(join(root, file))) continue;
+    mkdirSync(dirname(join(dir, file)), { recursive: true }); copyFileSync(join(root, file), join(dir, file));
+  }
+  for (const file of git(['ls-files', '-z', '--deleted']).split('\0').filter(Boolean)) rmSync(join(dir, file), { force: true });
+  for (const path of settings.linkedIgnored) {
+    if (existsSync(join(root, path)) && !existsSync(join(dir, path))) { mkdirSync(dirname(join(dir, path)), { recursive: true }); symlinkSync(join(root, path), join(dir, path)); }
+  }
+  // Own dependencies (a symlinked node_modules breaks Vite's fs rules); reinstall only when the lockfile changes.
+  const lock = fileHash(join(dir, 'package-lock.json')); const stamp = join(dir, 'node_modules', '.smoke-shard-lock');
+  if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== lock) {
+    console.log(`[shard] npm ci in ${dir}`);
+    sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' });
+    // Headless Linux falls back to a software renderer without the known GL-EGL patch (runtime:patch-gpu); the patch
+    // touches only the exact plugin version it knows, and the guarded suite still refuses software rendering.
+    if (process.platform === 'linux' && existsSync(join(dir, 'scripts', 'patch-iwsdk-gpu.mjs'))) sh(process.execPath, ['scripts/patch-iwsdk-gpu.mjs'], { cwd: dir, stdio: 'inherit' });
+    writeFileSync(stamp, lock);
+  }
+  if (existsSync(join(root, TIMES_FILE))) { mkdirSync(join(dir, dirname(TIMES_FILE)), { recursive: true }); copyFileSync(join(root, TIMES_FILE), join(dir, TIMES_FILE)); }
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const shards = Number(argv.find(a => a.startsWith('--shards='))?.slice(9) ?? 2);
+  const keepUp = argv.includes('--keep-up');
+  const passthrough = argv.filter(a => !a.startsWith('--shards=') && a !== '--keep-up');
+  if (!(Number.isInteger(shards) && shards >= 2 && shards <= 4)) throw Error('--shards must be 2..4');
+  if (!settings.portEnv) throw Error('set verification.smokeShards.portEnv in iwsdk-agent-kit.config.json to the env var your Vite config reads for server.port');
+  if (config.verification?.runtimeSmokesEnabled === false) throw Error('runtime smokes are paused (verification.runtimeSmokesEnabled is false)');
+  if (!serverRecorded(root, process.env) || !devStatus(root, process.env).ready) throw Error('start this checkout\'s runtime first (npm run dev:managed) and wait for browserCommandReady');
+
+  const lanes = [{ index: 1, cwd: root, env: process.env, started: false, port: devStatus(root, process.env).port }];
+  let port = settings.firstPort;
+  for (let i = 2; i <= shards; i++) {
+    const dir = resolve(root, '..', `${basename(root)}-smoke-shard-${i}`);
+    console.log(`[shard ${i}] syncing ${dir}`);
+    syncWorktree(dir);
+    let env = workspaceEnv(port); let started = false;
+    if (!serverRecorded(dir, env)) {
+      while (!(await portFree(port))) port++;
+      env = workspaceEnv(port);
+      console.log(`[shard ${i}] starting a workspace runtime on port ${port}`);
+      sh('npm', ['run', '-s', 'dev:managed'], { cwd: dir, env, stdio: 'inherit' });
+      started = true;
+    }
+    let status = devStatus(dir, env);
+    for (let t = 0; t < 120 && !status.ready; t++) { sleep(1.5); status = devStatus(dir, env); }
+    if (!status.ready) throw Error(`[shard ${i}] the runtime in ${dir} never reported browserCommandReady`);
+    if (lanes.some(lane => lane.port === status.port)) throw Error(`[shard ${i}] serves port ${status.port}, which another shard uses; isolation not established`);
+    lanes.push({ index: i, cwd: dir, env, started, port: status.port });
+    port = Math.max(port, status.port) + 1;
+  }
+
+  const t0 = Date.now(); mkdirSync(join(root, 'artifacts', 'shards'), { recursive: true });
+  const codes = await Promise.all(lanes.map(lane => new Promise(done => {
+    lane.results = join(lane.cwd, 'artifacts', 'shards', `shard-${lane.index}.json`);
+    const log = createWriteStream(join(root, 'artifacts', 'shards', `shard-${lane.index}.log`));
+    const child = spawn('npm', ['run', '-s', settings.npmScript, '--', `--shard=${lane.index}/${shards}`, `--results=${lane.results}`, ...passthrough], { cwd: lane.cwd, env: lane.env });
+    let partial = '';
+    const relay = chunk => {
+      log.write(chunk); partial += chunk;
+      const lines = partial.split('\n'); partial = lines.pop();
+      for (const line of lines) if (/^(=== |shard |PASS  |FAIL  |\d+\/\d+ smokes)/.test(line)) console.log(`[shard ${lane.index}] ${line}`);
+    };
+    child.stdout.on('data', relay); child.stderr.on('data', relay);
+    child.on('close', code => { log.end(); done(code ?? 1); });
+  })));
+
+  for (const lane of lanes) if (lane.started && !keepUp) { console.log(`[shard ${lane.index}] stopping its runtime`); spawnSync('npm', ['run', '-s', 'dev:managed:down'], { cwd: lane.cwd, env: lane.env, stdio: 'inherit' }); }
+
+  let order = new Map();
+  try { const { SUITE = [] } = await import(pathToFileURL(join(root, settings.suite)).href); order = new Map(SUITE.map(([name], i) => [name, i])); } catch { /* keep shard order */ }
+  const all = lanes.flatMap(lane => { try { return JSON.parse(readFileSync(lane.results, 'utf8')).map(r => ({ ...r, shard: lane.index })); } catch { return []; } });
+  all.sort((a, b) => (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0));
+  recordTimes(all, join(root, TIMES_FILE));
+  writeFileSync(join(root, 'artifacts', 'test-runtime.json'), JSON.stringify(all, null, 2) + '\n');
+  console.log('\n' + all.map(r => `${r.pass ? 'PASS' : 'FAIL'}  ${r.name}  (${r.seconds}s, shard ${r.shard})`).join('\n'));
+  const failed = all.filter(r => !r.pass).length;
+  const serial = Math.round(all.reduce((t, r) => t + r.seconds, 0) / 60); const wall = Math.round((Date.now() - t0) / 60000);
+  console.log(`\n${all.length - failed}/${all.length} smokes passed; ${wall} min wall clock for ${serial} min of smokes across ${shards} shards`);
+  if (codes.some(c => c !== 0) && !failed) console.log('a shard exited with an error before reporting results; see artifacts/shards/shard-*.log');
+  process.exitCode = failed || codes.some(c => c !== 0) ? 1 : 0;
+}
+main().catch(error => { console.error(String(error?.message ?? error)); process.exitCode = 1; });

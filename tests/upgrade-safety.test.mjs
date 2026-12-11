@@ -129,5 +129,5 @@ test('runtime and solo modules install without replacing project commands', () =
   assert.equal(result['agents:mode'],'node scripts/agents.mjs mode');
   assert.equal(JSON.parse(readFileSync(join(root,'iwsdk-agent-kit.config.json'),'utf8')).agentExecution.subagentsEnabled,false);
   const managed = JSON.parse(readFileSync(manifest(root),'utf8')).managed;
-  for (const name of ['runtime-guard','agent-execution-policy','check-gpu-renderer','patch-iwsdk-gpu','performance','performance-sample']) assert.ok(managed['scripts/'+name+'.mjs']);
+  for (const name of ['runtime-guard','agent-execution-policy','check-gpu-renderer','patch-iwsdk-gpu','performance','performance-sample','cli-sync','cli-sync-worker','smoke-suite','smoke-shards']) assert.ok(managed['scripts/'+name+'.mjs']);
 });

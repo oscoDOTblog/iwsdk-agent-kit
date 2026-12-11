@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { install } from '../src/install.mjs';
@@ -29,6 +29,9 @@ test('installer preserves existing agent instructions and is idempotent', () => 
   assert.match(first,/iwsdk-agent-kit:start/);
   assert.match(first,/IWSDK_RUNTIME_SCOPE=workspace/);
   assert.match(first,/distinct unused Vite server\.port/);
+  assert.match(first,/scripts\/cli-sync\.mjs/);
+  for (const name of ['cli-sync','cli-sync-worker','smoke-suite','smoke-shards']) assert.ok(existsSync(join(dir,'scripts',name+'.mjs')),name);
+  assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts['runtime:shards'],'node scripts/smoke-shards.mjs');
   install(dir);
   assert.equal(readFileSync(join(dir,'AGENTS.md'),'utf8'),first);
   assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts['agents:plan'],'node scripts/agents.mjs plan');
