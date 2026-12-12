@@ -61,6 +61,14 @@ npm run dev:managed:down
 
 For independent agent testing, use a dedicated worktree, a distinct configured Vite port, and export `IWSDK_RUNTIME_SCOPE=workspace` before running all commands above. Each workspace gets its own cooperative lease. The default shared scope remains for legacy/manual workflows; never mix scopes for one runtime. Physical headsets remain exclusive. Existing dev, postinstall and test scripts are preserved. See [runtime guard](docs/runtime-guard.md) for isolation, recovery, GPU compatibility and migration details.
 
+## Fast runtime smokes
+
+`scripts/cli-sync.mjs` runs IWSDK CLI calls from smokes on one worker thread instead of a new process each (about 6x
+faster per call, identical envelopes). `scripts/smoke-suite.mjs` runs a project's suite module and handles tiers
+(`--tier=core`), time-balanced shards (`--shard=i/N`), opt-in page-preparation reuse and a per-smoke timing history.
+`npm run runtime:shards` runs N shards in parallel, each in its own worktree and workspace-scoped emulator. See
+[fast, reliable runtime smokes](docs/smoke-performance.md).
+
 ## Daily performance tracking
 
 After preparing a repeatable scenario on a dedicated managed runtime, use `npm run perf:daily -- --profile <hardware-settings-id> --scenario idle --build dev --uncontended`. Import post-warmup physical Quest VrApi logs via `perf:quest`; `npm run perf:report` prints the daily history, comparable deltas and candidate changed files. Data lives in Git's common directory across worktrees. See [daily performance](docs/performance.md) for measurement limits and opt-in local scheduling.
