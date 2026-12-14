@@ -86,6 +86,7 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
 const groups = [
   ['Old runner copies', path => path.startsWith('scripts/')],
   ['Agent definitions', path => /^\.(codex|claude|opencode)\/agents\//.test(path)],
+  ['Agent skills', path => /^\.(claude|agents)\/skills\//.test(path)],
   ['Project context', path => path === 'AGENT_CONTEXT.md'],
   ['Managed instructions', path => ['AGENTS.md','CLAUDE.md'].includes(path)],
   ['Project configuration', path => path === 'iwsdk-agent-kit.config.json'],

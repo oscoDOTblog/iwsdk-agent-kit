@@ -27,9 +27,16 @@ test('installer preserves existing agent instructions and is idempotent', () => 
   const first=readFileSync(join(dir,'AGENTS.md'),'utf8');
   assert.match(first,/My custom project rules/);
   assert.match(first,/iwsdk-agent-kit:start/);
-  assert.match(first,/IWSDK_RUNTIME_SCOPE=workspace/);
-  assert.match(first,/distinct unused Vite server\.port/);
-  assert.match(first,/iwsdk-agent-kit\/cli-sync/);
+  assert.match(first,/iwsdk-runtime skill/);
+  const block=first.slice(first.indexOf('iwsdk-agent-kit:start'),first.indexOf('iwsdk-agent-kit:end'));
+  assert.ok(block.length<2000,'every session loads this section, so procedures belong in skills ('+block.length+' chars)');
+  for (const skills of ['.claude/skills','.agents/skills']) {
+    const runtime=readFileSync(join(dir,skills,'iwsdk-runtime','SKILL.md'),'utf8');
+    assert.match(runtime,/^---\nname: iwsdk-runtime\ndescription: /);
+    assert.match(runtime,/IWSDK_RUNTIME_SCOPE=workspace/);
+    assert.match(runtime,/iwsdk-agent-kit\/cli-sync/);
+    assert.match(readFileSync(join(dir,skills,'iwsdk-perf','SKILL.md'),'utf8'),/npm run perf -- daily/);
+  }
   assert.equal(existsSync(join(dir,'scripts')),false,'the runner stays in node_modules');
   assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts.runtime,'iwsdk-agent-kit runtime');
   install(dir);

@@ -7,31 +7,14 @@ import { inspectProject } from './doctor.mjs';
 const kitRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const managedStart = '<!-- iwsdk-agent-kit:start -->';
 const managedEnd = '<!-- iwsdk-agent-kit:end -->';
-const guidance = `Use the IWSDK project's installed SDK version and inspect its config before implementing features.
-Follow existing architecture; never assume grabbing, locomotion or physics is enabled.
-Default to SOLO: no native subagents, agent teams, feature workers or AI conductors unless the user explicitly enables delegation.
-Never enable it yourself; inspect npm run agents -- mode, and only use npm run agents -- subagents enable --approve with user authorization.
-For user-approved parallel work, plan isolated Git worktrees through the installed agent runner.
-Provider isolation is strict by default: use the backend in iwsdk-agent-kit.config.json
-for feature workers. If the active coordinator is detected, it must also match.
-With backend auto, identify the actual coordinating CLI using its session markers or an explicit IWSDK_AGENT_COORDINATOR value supplied for this session; do not guess or infer it from installed executables or API keys. An unresolved auto backend blocks worker execution, not init or doctor.
-Never silently invoke another provider CLI, including from a Codex or Claude session.
-Cross-provider plan/start/handoff needs user authorization naming the target provider
-and explicit --allow-cross-provider BACKEND --approve on EACH affected command.
-Do not add these flags without the user's approval. A worker must not start other agents.
-Read AGENT_CONTEXT.md before work and the coordinator's task checkpoint when resuming.
-Only the coordinator updates AGENT_CONTEXT.md between batches; workers must not race to edit it.
-For independent emulator testing, prefer a fresh dedicated app worktree (not another tab of the active workspace).
-Before starting, confirm the installed IWSDK CLI supports workspace-local runtime state, configure a distinct unused Vite server.port with strict port behavior in that worktree, and verify MCP/CLI targets resolve to it. Never copy live .iwsdk/runtime state or browser profiles. Do not commit temporary port overrides.
-From that worktree export IWSDK_RUNTIME_SCOPE=workspace (keep it set for all lifecycle and smoke commands), then use npm run runtime -- dev up, npm run runtime -- dev status, npm run runtime -- smoke COMMAND, and npm run runtime -- dev down. Confirm the reported URL/port and browser command readiness before input; stop only the runtime you started. IWSDK_DEV_PORT is metadata, not a port setting.
-Do not switch guard scopes for an existing runtime, adopt an unknown session, use another worktree's MCP endpoint, or restart/stop someone else's browser. If isolation cannot be established, report the blocker and request coordinated verification; never fall back to the active instance.
-Shared/manual browser sessions and physical headset access remain exclusive and coordinator-controlled; use the existing shared guard (default or IWSDK_RUNTIME_SCOPE=shared) for those sessions. Keep each lease across setup, input and evidence collection. Never bypass permissions or the cooperative guard.
-Keep runtime smokes fast and exact. Call the CLI through iwsdk-agent-kit/cli-sync (iwsdkSync/iwsdkRun keep one CLI worker; a process per call costs ~0.2 s), read several components in one ecs query, and poll by wall clock for the state you expect instead of fixed waits, checking the value you polled (a second read can miss short-lived state). Every failed check must print the value it saw. Never edit app source while smokes run (the dev server reloads the page mid-run). List smokes in a suite module run by iwsdk-agent-kit/smoke-suite: a small core tier for every change, the full suite before release or after wide changes, npm run runtime -- shards for parallel workspace-scoped shards when the GPU allows; mark reusePrepare only on smokes proven to pass after a sibling on the same prepared page.
-Track frame performance daily on the integration branch and before/after performance-sensitive changes: use npm run perf -- daily for prepared managed-browser scenarios, npm run perf -- quest for post-warmup VrApi logs, and npm run perf -- report for the daily summary. Use a stable scenario/profile (hardware, SDK/browser, refresh rate, resolution, build, content seed and settings), profiler off, and mark --uncontended only after checking other GPU loads are absent. Never compare emulator page cadence with Quest FPS; record blocked or missing runs explicitly, not estimates. Do not start paid agents, take over headsets or install schedulers automatically. Keep per-frame work allocation-free; check project-specific performance rules.
-Do not invent SDK APIs, overwrite unrelated work, or claim unexecuted tests.
-Do not push, merge or deploy without explicit approval.
-Conductor Mode is opt-in, requires --approve, and never bypasses provider isolation.
-Do not treat model-generated review notes as evidence or allow auto-integration.`;
+// Loaded by every session in the project, so it stays short. Procedures live in skills that load only when needed.
+const guidance = `## IWSDK Agent Kit
+- Work solo. Do not start subagents, agent teams, feature workers or the conductor unless the user has enabled delegation (\`npm run agents -- mode\` shows it). Never enable it yourself: \`npm run agents -- subagents enable --approve\` needs the user's approval.
+- Read AGENT_CONTEXT.md before changing code. Only the coordinator edits it, between batches.
+- Check the installed IWSDK version and the project config before using an API. Never assume grabbing, locomotion or physics is enabled, and never invent SDK APIs.
+- Feature workers use the backend in iwsdk-agent-kit.config.json. Never run another provider's CLI yourself, and with backend "auto" never guess the coordinating CLI from installed tools or keys. \`--allow-cross-provider BACKEND --approve\` needs the user's approval for each command. A worker never starts other agents.
+- Before any emulator, runtime smoke or GPU check, use the iwsdk-runtime skill; for FPS measurements, the iwsdk-perf skill. Never use, restart or stop a runtime you did not start, and never take over a headset.
+- Do not overwrite unrelated work or claim checks you did not run. Do not push, merge or deploy without approval. Model-written review notes are not evidence, and nothing integrates automatically.`;
 // IWSDK 1.0+ (and many projects) make CLAUDE.md load AGENTS.md, either as a link or with an `@AGENTS.md` import line.
 // Writing the kit's section into both files would then load it twice in Claude Code, or fail on the link.
 const importsAgents = text => /^[ \t]*@(?:\.\/)?AGENTS\.md[ \t]*$/m.test(text);
@@ -106,7 +89,9 @@ const TEMPLATES = [
   ['templates/.claude/agents/feature-engineer.md', '.claude/agents/feature-engineer.md'],
   ['templates/.opencode/agents/feature-engineer.md', '.opencode/agents/feature-engineer.md'],
 ];
-export { TEMPLATES };
+// Kit-owned skills, installed where each harness looks: Claude Code reads .claude/skills, Codex and OpenCode .agents/skills.
+const SKILLS = ['iwsdk-runtime', 'iwsdk-perf'];
+export { TEMPLATES, SKILLS };
 export const TEMPLATE_VERSIONS = JSON.parse(readFileSync(join(kitRoot, 'templates/versions.json'), 'utf8'));
 
 function readManifest(root) {
@@ -199,6 +184,10 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
   }
 
   for (const [from, to] of TEMPLATES) write(join(root, to), readFileSync(join(kitRoot, from), 'utf8'), 'new-only', TEMPLATE_VERSIONS[to]);
+  for (const name of SKILLS) {
+    const text = readFileSync(join(kitRoot, 'skills', name, 'SKILL.md'), 'utf8');
+    for (const dir of ['.claude/skills', '.agents/skills']) write(join(root, dir, name, 'SKILL.md'), text);
+  }
   write(join(root, 'AGENT_CONTEXT.md'), readFileSync(join(kitRoot, 'templates/AGENT_CONTEXT.md'), 'utf8'), 'create-only');
   const ignorePath = join(root, '.gitignore');
   const ignore = existsSync(ignorePath) ? readFileSync(ignorePath, 'utf8') : '';
