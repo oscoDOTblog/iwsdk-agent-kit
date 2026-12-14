@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, rmSync,
 import { resolve, join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { backendName, backendRole, workerInvocation, parseWorkerResult, preflightFor, workerEnvironment } from './backends.mjs';
+import { backendName, backendRole, workerInvocation, parseWorkerResult, preflightFor, workerEnvironment, missingFlags } from './backends.mjs';
 import { sharedContext, compactHandoffContext, writeHandoff, classifyFailure } from './handoff.mjs';
 import { buildWorkerPrompt, readPromptSettings } from './prompt.mjs';
 import { readBatchUsage, formatUsageReport } from './usage.mjs';
@@ -230,7 +230,11 @@ async function start(ctx, state, flags, options = {}) {
   try {
     const backends = [...new Set(state.features.filter(f => f.status === 'pending').map(f => backendName(f.backend ?? state.backend)))];
     for (const backend of backends) for (const check of preflightFor(backend)) {
-      run(check.command, check.args, state.workflowSource, { env: workerEnvironment(backend) });
+      const r = spawnSync(check.command, check.args, { cwd: state.workflowSource, encoding: 'utf8', env: workerEnvironment(backend) });
+      if (r.error || r.status !== 0) fail(`${check.command} ${check.args.join(' ')}: ${r.error?.message ?? r.stderr ?? r.status}`);
+      // Some CLIs print help on stderr.
+      const missing = check.flags ? missingFlags(backend, (r.stdout ?? '') + (r.stderr ?? '')) : [];
+      if (missing.length) fail(`${backend} ${check.args.join(' ')} does not list ${missing.join(', ')}; this CLI version needs an adapter update`);
     }
     state.preflight = { passed: true, checkedAt: new Date().toISOString() };
   } catch (e) {

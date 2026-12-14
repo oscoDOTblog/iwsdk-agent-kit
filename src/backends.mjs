@@ -68,13 +68,29 @@ export function workerEnvironment(value, source = process.env, runtime = null) {
   }
   return environment;
 }
+/**
+ * Every flag (and the dontAsk mode) workerInvocation passes. Preflight reads the installed CLI's help and stops the
+ * batch before any model call if one is missing, so a renamed flag fails clearly instead of mid-run.
+ * Checked against Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6.
+ */
+export const REQUIRED_FLAGS = Object.freeze({
+  claude: ['--print', '--model', '--agent', '--output-format', '--permission-mode', 'dontAsk', '--allowedTools', '--disallowedTools'],
+  codex: ['--model', '--strict-config', '--sandbox', '--add-dir', '--cd', '--json', '--output-last-message'],
+  opencode: ['--model', '--agent', '--format'],
+});
+export function missingFlags(value, help) {
+  return REQUIRED_FLAGS[backendName(value)].filter(flag => !String(help).includes(flag));
+}
 export function preflightFor(value) {
   const backend = backendName(value);
   if (backend === 'codex') return [
     { command: 'codex', args: ['--strict-config', '-s', 'workspace-write', '-a', 'never', '-c', 'agents.enabled=false', 'app-server', '--print-startup-config'] },
     { command: 'codex', args: ['sandbox', '-c', 'sandbox_mode="workspace-write"', '-c', 'approval_policy="never"', '--', '/bin/true'] },
+    { command: 'codex', args: ['exec', '--help'], flags: true },
   ];
-  return [{ command: backend, args: ['--version'] }, { command: backend, args: ['--help'] }];
+  // OpenCode lists the flags the kit uses on its run subcommand.
+  return [{ command: backend, args: ['--version'] },
+    { command: backend, args: backend === 'opencode' ? ['run', '--help'] : ['--help'], flags: true }];
 }
 export function parseWorkerResult(value, raw) {
   const backend = backendName(value);
