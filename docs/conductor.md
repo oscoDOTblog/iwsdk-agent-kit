@@ -1,4 +1,4 @@
-# Optional Conductor Mode (v0.5)
+# Optional Conductor Mode
 
 Conductor Mode is an **opt-in supervisor** layered over the existing manual
 worktree scheduler. It does not replace manual planning, provider isolation,
@@ -7,16 +7,21 @@ or the human review and publishing gates. It is disabled by default.
 Conductor Mode works with a **previously approved batch**. The read-only AI
 planner can **prioritize** existing tasks and flag risks; it cannot create
 new tasks, change interfaces, expand owned paths, or edit the project.
-AI-driven decomposition of an open-ended goal into a new batch is not part
-of v0.5. Review the feature-batch JSON yourself before planning.
+It does not break an open-ended goal into a new batch. Review the
+feature-batch JSON yourself before planning.
+
+> **Experimental:** the AI planner and verifier (`aiPlanning`,
+> `aiVerification`) have only run against mock CLIs, and the planner only
+> reorders features you already approved. The deterministic conductor (both
+> set to `false`) uses the same tested scheduler as manual batches.
 
 ## Modes
 
 | Workflow | Entry point | Model calls |
 | --- | --- | --- |
-| Manual (unchanged) | agents:plan / agents:start / agents:collect | Only explicitly launched workers |
-| Deterministic conductor | agents:conduct with AI flags disabled | Only workers |
-| AI-assisted conductor | agents:conduct with AI flags enabled | Read-only planner/verifier + workers |
+| Manual | `agents -- plan`, `start`, `collect` | Only explicitly launched workers |
+| Deterministic conductor | `agents -- conduct` with AI flags disabled | Only workers |
+| AI-assisted conductor (experimental) | `agents -- conduct` with AI flags enabled | Read-only planner/verifier + workers |
 
 Conductor Mode uses the same branches, worktrees, checkpoints, provider
 authorization, and worker launcher as manual mode.
@@ -55,7 +60,7 @@ subscription eligibility, and actual model IDs before enabling paid calls.
 No automatic model fallback or model switch is performed.
 
 - **enabled:** false by default. Enabling config does not start anything.
-  You must explicitly invoke agents:conduct with --approve.
+  You must explicitly run `npm run agents -- conduct ID --approve`.
 - **provider:** Claude or Codex for the read-only AI planner/verifier.
   Other providers remain supported as implementation workers through the
   existing backend configuration. Cross-provider use requires explicit
@@ -64,7 +69,7 @@ No automatic model fallback or model switch is performed.
   disable both for a deterministic, model-free supervisor.
 - **models.planner / models.verifier:** optional role-specific model pins.
   Omitted pins use the CLI default. Implementation workers continue to use
-  the existing per-provider workerModels setting from v0.4.
+  the per-provider `workerModels` setting.
 - **maxParallelWorkers:** 1..3. Overrides batch concurrency only during
   conductor scheduling; manual mode retains its original concurrency.
 - **maxWorkerStarts:** 1..100, counted across **all attempts** in the batch.
@@ -86,19 +91,19 @@ future conductor invocations. Existing manual commands remain available.
 
 ~~~bash
 # Review and approve your batch JSON as before.
-npm run agents:plan -- features.json
+npm run agents -- plan features.json
 
 # Starts the opt-in supervisor. It may spend model credits.
-npm run agents:conduct -- my-batch --approve
+npm run agents -- conduct my-batch --approve
 
 # Read-only, never launches a model:
-npm run agents:conduct-status -- my-batch
-npm run agents:evidence -- my-batch
-npm run agents:usage -- my-batch
+npm run agents -- conduct-status my-batch
+npm run agents -- evidence my-batch
+npm run agents -- usage my-batch
 
 # If a worker remains active or the supervisor paused, rerun the same command.
 # The batch is resumed; completed work is not relaunched.
-npm run agents:conduct -- my-batch --approve
+npm run agents -- conduct my-batch --approve
 ~~~
 
 If your configured provider is Codex and you explicitly want a Claude
@@ -139,12 +144,12 @@ that it passed. A reviewer must inspect real evidence and explicitly
 record it. For example, after saving a test log inside the batch directory:
 
 ~~~bash
-npm run agents:evidence -- my-batch toy 1 \
+npm run agents -- evidence my-batch toy 1 \
   --status passed --kind test \
   --artifact toy/1/test.log \
   --note "Reviewed the test output against criterion 1" --approve
 
-npm run agents:evidence -- my-batch toy 2 \
+npm run agents -- evidence my-batch toy 2 \
   --status passed --kind runtime \
   --artifact evidence/quest-session.txt \
   --note "Personally checked interaction on Quest" --approve
@@ -163,12 +168,12 @@ original collection and integration behavior.
 After reviewing every criterion:
 
 ~~~bash
-npm run agents:conduct -- my-batch --approve
+npm run agents -- conduct my-batch --approve
 # phase: ready-for-collection
 
-npm run agents:collect -- my-batch
+npm run agents -- collect my-batch
 # Existing architecture/test review and integration approval still apply.
-npm run agents:integrate -- my-batch --approve
+npm run agents -- integrate my-batch --approve
 ~~~
 
 No automatic integration, publishing or deployment occurs.
@@ -197,10 +202,8 @@ The verifier has no authority to mark evidence passed. The coordinator
 cannot call worker tools, change security settings, or bypass the existing
 review and publishing gates.
 
-## Upgrading customized projects
+## Upgrading
 
-The installer copies new modules and scripts, but it can overwrite
-managed scripts after creating backups. **If your IWSDK project has a
-customized worker runner, review init --dry-run and port the modules
-deliberately rather than blindly running init.** Existing manual
-batches and scripts remain supported.
+Conductor state is snapshotted per batch, so batches started by an earlier
+version resume with their original limits. Runner changes reach every
+project through the package; see [installation](installation.md#upgrading-from-06).

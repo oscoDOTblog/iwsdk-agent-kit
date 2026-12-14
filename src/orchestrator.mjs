@@ -389,7 +389,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
     const ctx = context(cwd);
     const path = join(ctx.repo, 'iwsdk-agent-kit.config.json');
     if (command === 'subagents') {
-      if (!['enable', 'disable'].includes(id)) fail('Use: agents:subagents -- enable --approve | disable');
+      if (!['enable', 'disable'].includes(id)) fail('Use: npm run agents -- subagents enable --approve | subagents disable');
       if (id === 'enable' && (flags.length !== 1 || flags[0] !== '--approve')) fail('Enabling additional model agents requires explicit --approve');
       if (id === 'disable' && flags.length) fail('Disable does not accept flags');
       const config = existsSync(path) ? json(path) : {};

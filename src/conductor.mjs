@@ -202,7 +202,7 @@ export async function conduct(cwd, id, flags = []) {
     const evidence = inspectEvidence(state);
     note(conductor, evidence.complete ? 'ready-for-collection' : 'awaiting-evidence',
       evidence.complete ? 'All acceptance evidence is current; manual collection and review still required' :
-        'Record independent evidence for each criterion with agents:evidence');
+        'Record independent evidence for each criterion with npm run agents -- evidence');
     persist(state, conductor);
     return report(state, conductor);
   });

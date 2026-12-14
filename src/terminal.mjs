@@ -59,7 +59,8 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   field('Backend', policy.auto ? 'auto → ' + (policy.configuredBackend ? provider(policy.configuredBackend) : 'unresolved') : provider(policy.configuredBackend));
   field('Coordinator', policy.coordinator ? provider(policy.coordinator.backend) : 'Not detected');
   field('Provider isolation', policy.mode);
-  field('Conductor', info.conductor?.enabled ? 'Enabled (opt-in execution)' : 'Disabled');
+  field('Conductor', !info.conductor?.enabled ? 'Disabled' : info.conductor.aiPlanning || info.conductor.aiVerification
+    ? 'Enabled (AI planner/verifier experimental)' : 'Enabled (deterministic)');
   const warnings = [];
   if (policy.warning) warnings.push(terminalText(policy.warning));
   if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)

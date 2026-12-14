@@ -1,70 +1,77 @@
-# IWSDK runtime guard: independent emulators and shared sessions
+# Runtime guard: independent emulators and shared sessions
 
-Use the installed runtime commands from the owning worktree:
+The runtime guard gives one process at a time a lease on an IWSDK emulator, so two agents never drive the same browser. Run every command from the worktree that owns the runtime:
 
-~~~bash
-npm run dev:managed
-npm run runtime:status
-npm run runtime:gpu
-npm run runtime:smoke -- node scripts/my-smoke.mjs
-npm run dev:managed:down
-~~~
+```bash
+npm run runtime -- dev up                          # managed dev server, headless and automatable
+npm run runtime -- status                          # who holds the lease
+npm run runtime -- gpu                             # renderer and frame rate; fails on software rendering
+npm run runtime -- smoke node scripts/my-smoke.mjs # run a smoke under the lease
+npm run runtime -- dev down
+```
 
-The default shared lease serializes cooperating processes across projects and Git worktrees for one OS user on one machine. It remains compatible with the original GateBoss guard. For independent emulators use the workspace scope described below. Both scopes record PID, operation, worktree and server ownership. IWSDK_RUNTIME_GUARD_DIR overrides the base directory (legacy GK_RUNTIME_GUARD_DIR is accepted); do not use different directories or scopes for the same runtime.
+`smoke` needs this worktree's guarded dev server and a hardware GPU. `run [--require-server] [--gpu-check] [--require-hardware] [--wait-ms N] -- COMMAND` takes the lease with only the checks you ask for. A lease records the PID, operation, worktree and server owner.
 
-## Independent emulator workflow
+## Two scopes
 
-IWSDK's browser-based IWER is not a machine-wide emulator. The managed CLI owns one runtime per canonical application workspace. Separate worktrees can therefore host independent managed sessions, provided their development servers have distinct ports and their MCP/CLI targets are workspace-local. See [IWSDK setup](https://iwsdk.dev/ai/getting-started.html) and [CLI workspace ownership](https://github.com/meta/immersive-web-sdk/blob/main/packages/cli/src/runtime-owner.ts).
+- **Shared (default).** One lease for this OS user on this machine, across projects and worktrees. Use it for the human's session and for physical headsets, which only the coordinator drives.
+- **Workspace.** With `IWSDK_RUNTIME_SCOPE=workspace`, each worktree's lease is keyed by its canonical path, so independent worktrees do not wait for each other.
 
-1. Use a fresh, dedicated app worktree for each independent agent; install its locked dependencies. Do not copy or share live .iwsdk/runtime state or browser profiles. Confirm the installed SDK supports workspace-local ownership. Do not change the human's active worktree.
-2. Configure a distinct unused Vite server.port with strictPort behavior in that worktree (e.g. 8082, 8083). The exact configuration depends on the project and installed SDK. IWSDK_DEV_PORT / GK_DEV_PORT are optional registry metadata only; setting them does not configure Vite. Never kill a process occupying a port; choose another port and retry. Keep temporary port overrides out of feature commits.
-3. Run all lifecycle, status, GPU and smoke commands with the same workspace scope. Scope hashes the canonical working directory under the guard base so independent worktrees do not contend.
+Keep one scope for a runtime's whole life. Stop it under its original scope before you switch. `IWSDK_RUNTIME_GUARD_DIR` moves the lease directory; use the same one for every command on a runtime.
 
-~~~bash
-# From the new dedicated worktree, after configuring its unique Vite port:
-export IWSDK_RUNTIME_SCOPE=workspace
-npm run runtime:status
-npm run dev:managed
-npm run dev:managed:status
-npm run runtime:smoke -- node scripts/my-smoke.mjs
-npm run dev:managed:down
-~~~
+## Independent emulators
 
-4. Before starting, confirm no pre-existing session in this worktree. After startup, verify the actual reported URL/port and browser command readiness, and that the MCP adapter targets this worktree. If uncertain, use the installed workspace-local CLI rather than an inherited MCP connection. Do not attach to unknown sessions. The managed dev wrapper refuses explicit --workspace overrides.
-5. Stop only the runtime you started, including on failure. Report the exact workspace, port, evidence and any cleanup failures. Independent worker smoke tests do not replace combined integration evidence.
+IWSDK's browser-based emulator (IWER) is not machine-wide. The managed CLI owns one runtime per application workspace, so separate worktrees can each host one, provided their dev servers use different ports. See [IWSDK's AI setup](https://iwsdk.dev/ai/getting-started.html).
 
-The scope is explicit to preserve compatibility with existing guarded sessions. Do not change scope while a runtime or lease is live; stop it under its original scope before migrating. Existing shared/manual sessions and physical headsets remain coordinator-controlled and use the shared scope (unset IWSDK_RUNTIME_SCOPE or set it to shared). Workspace scope is not a GPU scheduler or physical headset lock. If resources or permissions prevent isolation, report the blocker and request coordinated verification, rather than using someone else's runtime.
+**Feature workers** get this from the runner. Every worker runs with `IWSDK_RUNTIME_SCOPE=workspace`. When the project names the env var its Vite config reads for `server.port`, each worker also gets a free port of its own, starting at `verification.workerFirstPort` (default 8101):
 
-For a bounded wait or intentional software-rendered CI:
+```json
+{ "verification": { "portEnv": "MY_DEV_PORT" } }
+```
 
-~~~bash
-node scripts/runtime-guard.mjs run --wait-ms 120000 --require-server --gpu-check --require-hardware -- node scripts/my-smoke.mjs
-node scripts/runtime-guard.mjs run --require-server --gpu-check -- node scripts/my-smoke.mjs
-~~~
+```js
+// vite.config: IWSDK's server.port is strict, so each worktree needs its own value.
+server: { port: Number(process.env.MY_DEV_PORT ?? 8081), strictPort: true }
+```
 
-To enforce the lease in a cooperating smoke helper, import and call
-`assertRuntimeLease()` from `./runtime-guard.mjs` before preparation or input.
-Keep the lock across navigation, input and evidence collection.
+Without `portEnv`, workers are told not to start an emulator and to leave runtime checks to the coordinator.
 
-If another process is using the runtime, inspect runtime:status. Never steal a
-live lock. After checking the recorded PID and orphaned children, explicitly run
-`npm run runtime:recover -- --approve` to recover a dead owner. A server record
-is not proof of liveness; inspect dev:managed:status and actual browser targets.
-Do not adopt an unguarded session or operate against another worktree.
+**By hand**, for example as a second agent session:
 
-The GPU diagnostic observes WebGL renderer and frame cadence in the managed
-browser (not game-specific FPS or GPU allocation). Hardware-required mode
-rejects known software renderers. On Linux only, `npm run runtime:patch-gpu`
-explicitly applies the exact known GL-to-GL-EGL compatibility change for
-@iwsdk/vite-plugin-dev 1.1.0-rc.2; unknown versions are left untouched.
-The optional patch is not a postinstall hook; rerun after dependency reinstalls
-if needed. Existing project-specific postinstall hooks remain unchanged.
+1. Use a fresh worktree with its locked dependencies. Do not copy `.iwsdk/runtime` state or browser profiles, and do not change the human's active worktree.
+2. Set a distinct, unused port through your `portEnv` variable. Never kill a process that holds a port; pick another one. Keep port overrides out of commits. `IWSDK_DEV_PORT` is only metadata in the guard's records and does not configure Vite.
+3. `export IWSDK_RUNTIME_SCOPE=workspace`, then use `dev up`, `dev status`, `smoke` and `dev down` as above.
+4. After `dev up`, check the reported URL and port, and that `dev status` shows `browserCommandReady`, before sending input. Make sure the MCP adapter targets this worktree; if unsure, use the worktree's own CLI. The guard refuses `--workspace` overrides on `dev` commands.
+5. Stop only the runtime you started, including when something fails. Report the workspace, port, evidence and any cleanup failure. Independent smoke runs do not replace a combined run on the integration branch.
 
-The installer adds dedicated commands without replacing existing dev, test or
-postinstall commands. Migrate legacy smoke entrypoints explicitly. GateBoss
-has local modifications: inspect init --dry-run and reconcile diffs before
-using --force-managed; existing custom code is not silently overwritten.
+If resources or permissions prevent isolation, report the blocker and ask for coordinated verification instead of using someone else's runtime.
 
-This is not a kernel sandbox or a cross-machine lease. Raw IWSDK commands,
-unmigrated scripts and independently controlled headsets can bypass it.
-The mock tests do not exercise actual IWSDK browsers, GPUs or Quest headsets.
+## Smokes that hold the lease
+
+Run smokes through `npm run runtime -- smoke ...`. A smoke can check that it really holds the lease before preparing the page or sending input, and keep it through navigation, input and evidence collection:
+
+```js
+import { assertRuntimeLease } from 'iwsdk-agent-kit/runtime-guard';
+assertRuntimeLease();
+```
+
+For a bounded wait, or for CI that deliberately uses software rendering:
+
+```bash
+npm run runtime -- run --wait-ms 120000 --require-server --gpu-check --require-hardware -- node scripts/my-smoke.mjs
+npm run runtime -- run --require-server --gpu-check -- node scripts/my-smoke.mjs
+```
+
+## Recovery
+
+If another process holds the runtime, check `npm run runtime -- status`. Never steal a live lease. If the recorded owner is dead, check for orphaned browser processes, then run `npm run runtime -- recover --approve`. A server record does not prove the server is alive, so check `dev status` and the real browser targets. Do not adopt an unguarded session or operate on another worktree.
+
+## GPU
+
+`npm run runtime -- gpu` reports the WebGL renderer and a 3-second frame rate in the managed browser. It does not measure game-specific FPS or GPU allocation. Hardware-required mode, which `smoke` uses, rejects SwiftShader, llvmpipe and other software renderers.
+
+On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`, which falls back to SwiftShader at about 1 fps. `npm run runtime -- patch-gpu` switches the plugin's Linux default to `gl-egl`, which works headed and headless. It changes the file only when it finds exactly one copy of the known line (checked on 1.1.0-rc.2 through 1.3.0-rc.0). `IWSDK_GPU=gpu` keeps the original. The patch is not a postinstall hook, so run it again after reinstalling dependencies. `runtime shards` applies it in each shard worktree.
+
+## Limits
+
+This is not a kernel sandbox or a cross-machine lease. Raw IWSDK commands, scripts that skip the guard, and independently controlled headsets can bypass it. The workspace scope is not a GPU scheduler or a headset lock. The tests use a fake IWSDK CLI, not real browsers, GPUs or Quest headsets.

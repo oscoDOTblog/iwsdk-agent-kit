@@ -1,7 +1,7 @@
 {
   "name": "iwsdk-agent-kit",
-  "version": "0.6.0",
-  "description": "Portable IWSDK coding-agent workflow",
+  "version": "0.7.0",
+  "description": "Coding-agent workflow for IWSDK projects: solo by default, isolated worktree workers, runtime guard and FPS tracking",
   "type": "module",
   "bin": {
     "iwsdk-agent-kit": "bin/iwsdk-agent-kit.mjs"
@@ -28,6 +28,7 @@
     "docs/",
     "examples/",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ]
 }

@@ -17,4 +17,20 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - name: Tests pass inside each coordinating CLI
+        run: |
+          CLAUDECODE=1 npm test
+          OPENCODE=1 npm test
+          CODEX_THREAD_ID=ci npm test
       - run: node bin/iwsdk-agent-kit.mjs --help
+      - name: Packed package installs and runs in a fresh project
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          git init -q && npm init -y > /dev/null
+          npm install --save-dev --no-audit --no-fund "$RUNNER_TEMP"/iwsdk-agent-kit-*.tgz
+          npx iwsdk-agent-kit init --json > init.json
+          test -f .claude/skills/iwsdk-runtime/SKILL.md && test -f .agents/skills/iwsdk-perf/SKILL.md
+          npm run agents -- mode
+          npm run runtime -- status
+          node --input-type=module -e "await import('iwsdk-agent-kit/cli-sync'); await import('iwsdk-agent-kit/smoke-suite')"

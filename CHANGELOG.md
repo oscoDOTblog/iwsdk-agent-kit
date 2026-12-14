@@ -1,0 +1,56 @@
+# Changelog
+
+## 0.7.0 (unreleased)
+
+Leaner install, fixes found by running the kit under each coding CLI, and a migration from 0.6.
+
+### Changed
+
+- **The kit runs from `node_modules`.** `init` no longer copies 22 runner scripts into `scripts/` or adds 31 npm scripts. The CLI has `batch`, `runtime` and `perf` command groups, and `init` adds three aliases: `npm run agents|runtime|perf -- <command>`. The hash manifest is gone.
+- **Smoke helpers are package exports.** Import from `iwsdk-agent-kit/cli-sync`, `iwsdk-agent-kit/smoke-suite` and `iwsdk-agent-kit/runtime-guard` instead of `./cli-sync.mjs`.
+- **The AGENTS.md section is six rules (about 320 tokens, was about 1,200).** Emulator, smoke and performance procedures moved to two skills, `iwsdk-runtime` and `iwsdk-perf`, installed in `.claude/skills/` and `.agents/skills/`.
+- **CLAUDE.md is left alone when it already loads AGENTS.md** (an `@AGENTS.md` import or a link, as IWSDK 1.0+ sets it up). A new project gets that one-line import, and a CLAUDE.md holding only an old kit section is turned into it.
+- `iwsdk-agent-kit.config.json` and `AGENT_CONTEXT.md` belong to the project once created. Editing them no longer makes `init` report a conflict.
+- Provider-isolation errors say whether the config or the current session caused the block.
+
+### Fixed
+
+- Tests failed (9 of 74) when run inside Claude Code or OpenCode because they inherited the session's coordinator markers. They now start from a clean environment, and CI runs them with each marker set.
+- A project whose CLAUDE.md links to AGENTS.md made `init` exit 2 on every run, and the import layout loaded the kit's section twice.
+- Workers were told to verify in their own emulator but could not. The runner now sets `IWSDK_RUNTIME_SCOPE=workspace` for every worker and, with `verification.portEnv`, a dev-server port of its own. Claude and OpenCode workers may run `runtime status|dev|gpu|smoke`.
+- The Linux GPU patch only ran on `@iwsdk/vite-plugin-dev` 1.1.0-rc.2 and silently did nothing on 1.1.0, 1.2.0 and 1.3.0-rc.0. It now matches the code, in any `dist/*.js` file.
+- `runtime dev restart` keeps the headless, automatable defaults.
+
+### Added
+
+- Preflight reads each CLI's help and stops a batch before any model call if a flag the kit passes is missing.
+- `doctor` flags projects that still have the 0.6 layout.
+
+### Upgrading from 0.6
+
+Update the dependency, then run `npx iwsdk-agent-kit init --dry-run`. Copies the old manifest proves unmodified are backed up and removed, old default npm scripts are replaced, and unmodified agent definitions are updated. A customized copy, or a custom npm script that still runs one, stops the migration before it changes anything. Port your changes, then use `--force-managed`. See [installation](docs/installation.md#upgrading-from-06).
+
+Renamed commands: `agents:<command>` is now `agents -- <command>`. `dev:managed`, `dev:managed:down`, `dev:managed:status` and `dev:managed:restart` are now `runtime -- dev up|down|status|restart`. `runtime:<command>` is now `runtime -- <command>`, and `perf:<command>` is now `perf -- <command>`. `agents:cache-audit` is now `npx iwsdk-agent-kit cache-audit`.
+
+## 0.6.0 (2026-11-27 to 2026-12-11)
+
+- Solo-first execution: delegation is off until explicitly enabled. The shared IWSDK runtime guard was ported in.
+- Independent emulators per worktree (workspace-scoped leases) and daily FPS tracking for the emulator and Quest.
+- `backend: "auto"` follows the coordinating CLI. Supported providers narrowed to Codex, Claude Code and OpenCode.
+- Readable `doctor` and `init` output (`--pretty`, `--verbose`, `--json`).
+- Fast runtime smokes: one CLI worker, suite tiers, time-balanced parallel shards.
+
+## 0.5.0 and 0.5.1 (2026-11-13)
+
+- Optional, resumable Conductor Mode with a commit-bound acceptance ledger.
+- 0.5.1: customized runner scripts are protected during upgrades (hash manifest), and providers can follow the harness.
+
+## 0.4.0 (2026-11-12)
+
+- Token and cache usage reports, cache-friendly worker prompts, model pins, a read-only Claude cache audit and isolated review prompts.
+
+## 0.3.0 and earlier (2026-11-09 to 2026-11-11)
+
+- Strict provider isolation at plan, start, retry and handoff.
+- Shared `AGENT_CONTEXT.md`, per-feature checkpoints and explicit cross-provider handoffs.
+- The portable kit CLI, `doctor`, and the Git worktree orchestrator.

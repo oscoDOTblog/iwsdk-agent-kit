@@ -1,29 +1,30 @@
 # Security and trust boundaries
 
-Agent instructions and command allowlists are not security sandboxes. Run this toolkit only with trusted dependencies and a trusted project checkout.
+The kit's rules are guardrails for cooperating agents, not an operating-system sandbox. Run it only with trusted dependencies and a trusted project checkout.
 
-Workers operate in Git worktrees. That isolates checked-out files but does not isolate network, credentials, headset, browser sessions or shared services. Avoid running different workers against the same XR runtime. The runner does not enable blanket permission bypass.
+## What isolates what
 
-Running `npm ci` may execute dependency lifecycle scripts. Review lockfiles and dependencies. No automated PR merge or deployment is performed. Publishing and cleanup require explicit approval.
+- **Worktrees** isolate checked-out files. They do not isolate the network, credentials, headsets, browser sessions or shared services.
+- **Agent instructions and command allowlists** guide agents; they are not a security boundary. The runner never turns on blanket permission bypass.
+- **The runtime guard** serializes processes that use it. Raw IWSDK commands, scripts that skip it, and independently controlled headsets can bypass it. See [runtime guard](runtime-guard.md).
+- **Provider isolation** controls which CLI the kit's workers launch. An agent with a terminal can still call another CLI directly. For a hard restriction, remove other providers' CLIs or credentials from the environment. See [providers and handoffs](providers-and-handoffs.md).
+- **Delegation** is off by default, and the runner blocks plan, start and conduct until the project enables it, whatever approval flags are passed. Restrictions on a harness's native subagents are instructions, not a process sandbox.
 
-Do not include personal absolute paths, access tokens, private project files or licensed assets when publishing this template. Use separate environment-specific secrets management for each project.
+## What the kit never does on its own
 
-Mocked tests do not establish live CLI authentication or headset compatibility.
+It never merges a PR, deploys, switches providers after a failure, bypasses approvals, resets dirty worktrees, takes over a headset, installs a scheduler or moves secrets between agents. Publishing, cleanup and cross-provider runs each need `--approve` on the command. Mocked tests do not establish that a CLI's sign-in or a headset works.
 
-Quota and rate-limit detection is advisory only. The runner never automatically switches providers, bypasses approvals, resets dirty worktrees, or transfers secrets across agents. The shared AGENT_CONTEXT.md should contain no credentials or sensitive transcripts. Managed installer file replacements are backed up in an ignored directory; inspect the changes before committing.
+## Supply chain
 
-## Provider usage isolation
+Workers run `npm ci`, which can run dependency lifecycle scripts, so review lockfiles and dependencies. `runtime patch-gpu` edits one line of the installed `@iwsdk/vite-plugin-dev` and only when you run it.
 
-The project config's `backend` is the only allowed worker CLI by default. The runner checks plan, start (including legacy batches), retry and handoff, and detects Codex/Claude coordinator environment markers when available. A cross-provider operation requires `--allow-cross-provider BACKEND --approve` on that command, including every start. No automatic fallback or permanent override is granted. See [provider isolation](provider-isolation.md).
+## Data the kit keeps
 
-This is not an OS sandbox: a model with terminal access can invoke other provider CLIs directly or choose override flags. Human approval must be enforced by the operator's workflow; for a hard restriction, remove other provider CLIs or credentials from the environment.
+- `AGENT_CONTEXT.md` is usually committed. Keep credentials, private transcripts and personal data out of it.
+- Batch state, worker logs, checkpoints and performance history live under Git's common directory (`.git/agent-workflow/`). They stay on this machine and are never sent anywhere.
+- `npm run agents -- usage --json` reports the provider, model, attempt metadata and token counts, never raw prompts. Missing CLI metrics stay unknown.
+- `npx iwsdk-agent-kit cache-audit` (experimental) reads Claude settings, skills and MCP config and prints only file paths, line numbers and findings, never credentials, endpoint values or raw settings. Do not weaken permissions to chase cache hits.
+- `npm run agents -- review-prompt` writes a review assignment file and does not start a model.
+- Backups of files `init` changed or removed are kept in `.iwsdk-agent-kit-backups/`, which is git-ignored. Inspect changes before committing.
 
-## Token observability and cache audits
-
-Usage reports inspect local model logs already stored in the batch directory. They never send logs to another service or expose subscription balances. `agents:usage --json` includes provider, model identifier, attempt metadata and numeric metrics, but not raw prompts. CLI versions may not expose these metrics; missing data is unknown.
-
-The cache audit reads user and project Claude settings, Markdown skills and MCP config, but emits only file paths, line numbers and heuristic findings. It must not print credentials, endpoint values or raw settings. Do not weaken security permissions to chase cache hits. `agents:review-prompt` writes an isolated review assignment and does not execute a paid provider; manual review remains mandatory.
-
-## Shared runtime and delegation
-
-Use the [cooperative runtime guard](runtime-guard.md) for all browser/XR mutations. Separate canonical app workspaces with distinct configured ports and independent managed browser/MCP state can host separate emulators; workspace scope is not a security boundary or a GPU/headset reservation. Shared sessions still require the shared scope. Never mix guard scopes for the same runtime. Raw commands can bypass it. Delegation is off by default; the runner blocks plan/start/conduct independently of provider approval. Native harness restrictions are instructional, not a process sandbox.
+When you publish a template based on this kit, leave out personal absolute paths, tokens, private project files and licensed assets.

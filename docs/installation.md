@@ -1,81 +1,83 @@
 # Installation and terminal output
 
-Requirements: a project with package.json, a supported Node.js version (22.12+ per kit package), Git for worktree workflows, and the IWSDK dependencies used by the project. Install and authenticate the CLI you intend to use separately. Installing the kit does not launch a model, emulator or headset.
+You need a project with `package.json`, Node.js 22.12 or later, Git for the worktree workflow, and the IWSDK dependencies your project uses. Install and sign in to the coding CLI you plan to use separately. Installing the kit does not launch a model, emulator or headset.
 
 ## First install
 
-~~~bash
+```bash
 cd /path/to/your-iwsdk-project
 npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
 npx iwsdk-agent-kit doctor --pretty
 npx iwsdk-agent-kit init --dry-run --pretty
 npx iwsdk-agent-kit init --pretty
-npx iwsdk-agent-kit doctor --pretty
-npm run agents:mode
-~~~
+npm run agents -- mode
+```
 
-Inspect the dry-run before applying it. Commit the reviewed changes to package.json, package-lock.json and installed project files. Solo mode is the default. Explicitly enabling delegation remains a separate user decision.
+Check the dry run before applying it, then commit the changes to `package.json`, `package-lock.json` and the installed files. Solo mode is the default. Enabling delegation is a separate decision for the user.
+
+### What init writes
+
+| File | Owner after install | On later runs |
+| --- | --- | --- |
+| Kit section of `AGENTS.md` (between `iwsdk-agent-kit` markers) | kit | Updated in place; your edits inside the markers are backed up |
+| `CLAUDE.md` | you | Created as `@AGENTS.md` if missing; left alone if it imports or links to AGENTS.md; otherwise the kit section is merged in |
+| `.claude/skills/iwsdk-*`, `.agents/skills/iwsdk-*` | kit | Updated, with a backup |
+| `.claude`, `.codex` and `.opencode` `feature-engineer` agent definitions | you | Updated only if unchanged since a kit release ([`templates/versions.json`](../templates/versions.json)); otherwise reported as a conflict |
+| `AGENT_CONTEXT.md`, `iwsdk-agent-kit.config.json` | you | Created once, then never touched |
+| npm scripts `agents`, `runtime`, `perf` | kit | Added; an existing script with the same name is reported as a conflict |
+
+Backups go to `.iwsdk-agent-kit-backups/`, which `init` adds to `.gitignore`.
 
 ## Readable output
 
-The default on a TTY is a compact report, with color when supported. In captured/non-TTY output the default remains the original JSON, preserving existing scripts and CI consumers. Choose an explicit format when invoking commands from a coding agent or a pipeline:
+On a terminal, the default is a compact, colored report. Captured (non-TTY) output stays JSON, so scripts and CI keep working. Choose a format explicitly when a coding agent or a pipeline runs the command:
 
 | Option | Behavior |
 | --- | --- |
-| --pretty | Grouped, human-readable output, including conflicts and warnings |
-| --verbose | Readable output with additional details and individual file operations |
-| --json | Original complete machine-readable report or action array |
-| --no-color | Disable ANSI color; NO_COLOR and TERM=dumb also disable color |
+| `--pretty` | Grouped, readable output, including conflicts and warnings |
+| `--verbose` | Readable output plus each file operation |
+| `--json` | The complete machine-readable report or action list |
+| `--no-color` | No ANSI color. `NO_COLOR` and `TERM=dumb` also turn it off |
 
-Do not combine --json with --pretty or --verbose. No screen clearing, fake delays, or continuously redrawn spinner is used for these synchronous commands; logs remain readable and copyable.
+`--json` cannot be combined with `--pretty` or `--verbose`. `doctor` summarizes the project, its declared IWSDK version, XR capabilities, the coordinator and the agent policy. It does not run typecheck, tests, `npm audit` or runtime smokes, so a clean diagnosis is not a passing runtime test.
 
-Doctor summarizes the project, declared IWSDK version, XR capabilities, coordinator and agent policy. It does not run typecheck, test, npm audit or runtime smoke checks. A completed diagnosis is not a passing runtime test.
+Exit codes: 0 for success (doctor warnings are advisory), 1 for errors, 2 for installer conflicts. Read the conflicts and the diff, and never treat exit code 2 as a complete upgrade.
 
-An illustrative preview (actual counts depend on the project):
+## Upgrading from 0.6
 
-~~~text
-◆ IWSDK Agent Kit
-  Installation preview — no files written
+Kit 0.6 copied its runner into `scripts/`, recorded hashes in `.iwsdk-agent-kit.manifest.json` and added 31 npm scripts. 0.7 runs from `node_modules`.
 
-  Project: my-xr-project
-
-CHANGES
-  → Runner scripts         18 to create
-  → Agent definitions       3 to create
-  → Managed instructions    2 to update · 2 planned backups
-
-SUMMARY
-  21 to create · 2 to update · 2 planned backups
-
-✓ Preview complete — no files written
-  No AI workers launched.
-~~~
-
-Exit codes are unchanged: 0 for successful commands (doctor warnings are advisory), 1 for errors, 2 for installer conflicts. An installer conflict may mean preflight aborted all managed updates or that some other changes were applied while custom files were preserved; inspect the output and diff. Never treat conflicts as a successful complete upgrade.
-
-## Provider mismatch or unresolved auto
-
-The installer preserves existing project settings and defaults new projects to codex. If doctor shows a different active coordinator, choose the intended worker backend in iwsdk-agent-kit.config.json yourself, or set backend to auto to follow the detected harness. Strict provider isolation and solo-first policy are unchanged. Missing session detection with auto blocks worker execution, not installation. See [provider isolation](provider-isolation.md).
-
-## SSH lockfile warning
-
-npm may resolve a GitHub dependency to a git+ssh URL in package-lock.json even when package.json uses the github: shorthand. A working install on your machine does not prove a clean CI runner can install it. Pinning the shorthand to a commit alone does not guarantee HTTPS transport.
-
-If you need a portable public-repository install, try an explicit HTTPS Git dependency pinned to a reviewed full commit SHA, for example:
-
-~~~bash
-npm install --save-dev "git+https://github.com/oscoDOTblog/iwsdk-agent-kit.git#<full-commit-sha>"
-~~~
-
-Replace the placeholder before running. Inspect the resulting lockfile and test npm ci in a clean environment without SSH credentials. If your npm/Git configuration still resolves SSH, review its URL rewrite rules or use an approved HTTPS tarball or registry distribution. Do not delete the entire lockfile or run npm audit fix --force merely to silence setup warnings. The kit is not currently published to npm. The terminal warning is informational; it never modifies dependency URLs or credentials.
-
-## Upgrade
-
-~~~bash
+```bash
 npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
 npx iwsdk-agent-kit init --dry-run --verbose
 npx iwsdk-agent-kit init --pretty
 npx iwsdk-agent-kit doctor --pretty
-~~~
+```
 
-Use your existing reviewed/pinned dependency strategy rather than switching to main inadvertently. The installer preserves custom files and manifest-mismatched scripts. Review conflicts and backups before considering --force-managed. The preview does not write files; actual backups are stored under .iwsdk-agent-kit-backups/. Machine-readable reports remain available via --json.
+`init` then:
+
+- Backs up and removes each copy that the manifest proves unmodified, then removes the manifest and the `scripts/` folder if it is left empty.
+- Replaces old npm scripts that still have their default values with the three aliases. Your own scripts are kept.
+- Updates agent definitions that still match what a kit release installed.
+
+Nothing changes, and you get a conflict, when a copy was customized, when there is no manifest (kit 0.5 and earlier), or when one of your npm scripts still runs a copy. Port your changes, for example into a project script that calls `npx iwsdk-agent-kit`, then rerun with `--force-managed` to back up and remove the copies.
+
+Update anything that imported the copies: `./cli-sync.mjs` becomes `iwsdk-agent-kit/cli-sync`, and the same goes for `smoke-suite` and `runtime-guard`. The [changelog](../CHANGELOG.md#upgrading-from-06) lists the renamed commands.
+
+If your project's config says `"backend"` is a retired provider, replace it and remove its model pin. Stopped batches are not rewritten. Keep their worktrees and review their checkpoints before you reassign them.
+
+## Pinning and the SSH lockfile warning
+
+Until the kit is on npm, use your normal reviewed pinning strategy rather than following `main`. npm may record a GitHub dependency as a `git+ssh` URL in `package-lock.json` even when `package.json` uses the `github:` shorthand. Then a CI runner or teammate without GitHub SSH keys cannot run `npm ci`, and `doctor` warns about it.
+
+For a portable install, pin an HTTPS Git URL to a full commit SHA you have reviewed:
+
+```bash
+npm install --save-dev "git+https://github.com/oscoDOTblog/iwsdk-agent-kit.git#<full-commit-sha>"
+```
+
+Check the lockfile and test `npm ci` in a clean environment without SSH credentials. If npm still resolves SSH, review your Git URL rewrite rules. Do not delete the lockfile or run `npm audit fix --force` just to silence the warning.
+
+## Provider mismatch or unresolved auto
+
+`init` creates a config with `"backend": "codex"` and never changes an existing one. If `doctor` shows a different active coordinator, set `backend` to the CLI you intend, or to `auto` to follow the detected session. An unresolved `auto` blocks workers, not `init` or `doctor`. See [providers and handoffs](providers-and-handoffs.md).
