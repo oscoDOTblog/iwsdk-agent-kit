@@ -83,8 +83,13 @@ test('stable prefix stays identical across features while dynamic assignment rem
   assert.ok(b.startsWith(prefix));
   assert.ok(a.indexOf('Current assignment') > a.indexOf('Shared project context'));
   assert.ok(!prefix.includes('First checkpoint'));
-  assert.match(prefix, /IWSDK_RUNTIME_SCOPE=workspace/);
-  assert.match(prefix, /capture comparable before\/after FPS/);
+  assert.match(prefix, /Runtime line of your assignment/);
+  assert.match(prefix, /Performance captures are coordinator-only/);
+  assert.match(a, /Runtime: no dedicated dev-server port/);
+  assert.ok(a.indexOf('Runtime:') > a.indexOf('Current assignment'), 'runtime details are dynamic');
+  const withPort = buildWorkerPrompt({ ...common, checkpoint: '', feature: { ...feature(), runtime: { scope: 'workspace', portEnv: 'MY_DEV_PORT', port: 8101 } } });
+  assert.ok(withPort.startsWith(prefix));
+  assert.match(withPort, /MY_DEV_PORT=8101 are already set/);
   assert.match(prefix, /Commit finished changes on the assigned branch\.\n- Report exact checks/);
   assert.match(a, /Keep the existing collision behavior/);
   assert.ok(boundedText('x'.repeat(200), 80).length <= 80);

@@ -18,6 +18,9 @@ const CLAUDE_TOOLS = [
   'Bash(git ls-files *)', 'Bash(npm run typecheck)',
   'Bash(npm test)', 'Bash(npm run build)', 'Bash(npm run generator:report)',
   'Bash(rg *)', 'Bash(ls *)',
+  // The worker's own workspace-scoped emulator (the runner sets the scope and, if configured, its port).
+  'Bash(npm run runtime -- status)', 'Bash(npm run runtime -- dev *)', 'Bash(npm run runtime -- gpu)',
+  'Bash(npm run runtime -- smoke *)',
 ];
 export function workerInvocation(value, feature, common, prompt, options = {}) {
   const backend = backendName(value);
@@ -45,12 +48,23 @@ export function workerInvocation(value, feature, common, prompt, options = {}) {
     stdin: '',
   };
 }
-/** An independent Claude worker should not inherit its coordinator's session markers. */
-export function workerEnvironment(value, source = process.env) {
+/**
+ * An independent Claude worker should not inherit its coordinator's session markers. A worker with a `runtime`
+ * (assigned at launch) only ever owns the runtime of its own worktree: the lease is workspace-scoped, and the dev
+ * server gets the worker's own port when the project names the env var its Vite config reads.
+ */
+export function workerEnvironment(value, source = process.env, runtime = null) {
   const environment = { ...source };
   if (backendName(value) === 'claude') {
     delete environment.CLAUDECODE;
     delete environment.CLAUDE_CODE_ENTRYPOINT;
+  }
+  if (runtime) {
+    environment.IWSDK_RUNTIME_SCOPE = 'workspace';
+    if (runtime.port) {
+      environment[runtime.portEnv] = String(runtime.port);
+      environment.IWSDK_DEV_PORT = String(runtime.port);
+    }
   }
   return environment;
 }

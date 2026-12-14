@@ -13,6 +13,7 @@ import { writeReviewPrompt } from './review.mjs';
 import { readProviderPolicy, enforceProviderIsolation } from './provider-policy.mjs';
 import { recordEvidence, inspectEvidence } from './evidence.mjs';
 import { readAgentExecutionPolicy, enforceAgentExecutionPolicy } from './agent-execution-policy.mjs';
+import { freePort, portEnvFrom } from './ports.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const fail = message => { throw new Error(message); };
@@ -135,8 +136,18 @@ export function ready(state) {
   }
   return candidates;
 }
-export function workerArgs(f, common) {
-  return ['exec', '--strict-config', '--sandbox', 'workspace-write', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false', '--add-dir', common, '--cd', f.worktree, '--json', '--output-last-message', join(f.attemptDirectory, 'summary.md'), '-'];
+/**
+ * The runtime a worker may use: always its own workspace-scoped lease, plus its own dev-server port when the project
+ * config names the env var its Vite config reads (verification.portEnv). Without that, two workers' dev servers would
+ * collide on the configured port, so the worker is told to leave runtime checks to the coordinator.
+ */
+export async function workerRuntime(repo, state) {
+  const path = join(repo, 'iwsdk-agent-kit.config.json');
+  const config = existsSync(path) ? json(path) : {};
+  const portEnv = portEnvFrom(config);
+  if (!portEnv) return { scope: 'workspace', portEnv: null, port: null };
+  const taken = new Set(state.features.filter(x => x.status === 'running' && x.runtime?.port).map(x => x.runtime.port));
+  return { scope: 'workspace', portEnv, port: await freePort(config.verification?.workerFirstPort ?? 8101, taken) };
 }
 function prompt(state, f) {
   const backend = backendName(f.backend ?? state.backend);
@@ -172,7 +183,7 @@ async function worker(specPath) {
     const model = (state.promptSettings ?? readPromptSettings(state.repo)).workerModels[backend] ?? null;
     const invocation = workerInvocation(backend, f, common, prompt(state, f), { model });
     const code = await new Promise((resolveCode, reject) => {
-      const child = spawn(invocation.command, invocation.args, { cwd: f.worktree, stdio: ['pipe', log, log], env: { ...workerEnvironment(backend), AGENT_WORKER_SPEC: specPath } });
+      const child = spawn(invocation.command, invocation.args, { cwd: f.worktree, stdio: ['pipe', log, log], env: { ...workerEnvironment(backend, process.env, f.runtime), AGENT_WORKER_SPEC: specPath } });
       atomic(join(f.attemptDirectory, 'child.json'), { pid: child.pid });
       child.on('error', reject); child.on('close', resolveCode);
       child.stdin.on('error', () => {}); child.stdin.end(invocation.stdin ?? '');
@@ -244,6 +255,7 @@ async function start(ctx, state, flags, options = {}) {
       try {
         createFeature(state, f);
         f.attempt = (f.attempt ?? 0) + 1;
+        f.runtime = await workerRuntime(ctx.repo, state);
         f.attemptDirectory = join(state.directory, f.id, String(f.attempt));
         mkdirSync(f.attemptDirectory, { recursive: true });
         const specPath = join(f.attemptDirectory, 'spec.json');

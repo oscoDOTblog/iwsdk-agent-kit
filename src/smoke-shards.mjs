@@ -13,7 +13,7 @@
 //
 // Configure in iwsdk-agent-kit.config.json:
 //   "verification": { "smokeShards": {
-//     "portEnv": "MY_DEV_PORT",          // required: the env var your vite.config reads for server.port
+//     "portEnv": "MY_DEV_PORT",          // required here or as verification.portEnv: the env var vite.config reads
 //     "npmScript": "test:runtime",       // the guarded suite command (runs smoke-suite.mjs's runSuite)
 //     "suite": "scripts/test-runtime.mjs", // exports SUITE (for result order)
 //     "linkedIgnored": ["public/licensed"], // git-ignored inputs a fresh worktree needs; symlinked, never copied
@@ -26,11 +26,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { recordTimes, TIMES_FILE } from './smoke-suite.mjs';
 import { patchGpu } from './patch-iwsdk-gpu.mjs';
+import { portEnvFrom, portFree } from './ports.mjs';
 
 // Shard worktrees run this kit's own guard with the shard as working directory; the guard protects its cwd.
 const guardScript = fileURLToPath(new URL('./runtime-guard.mjs', import.meta.url));
@@ -46,7 +46,6 @@ const sh = (cmd, args, options = {}) => {
 const git = (args, cwd = root) => sh('git', args, { cwd });
 const sleep = s => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s * 1000);
 const fileHash = file => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : '';
-const portFree = port => new Promise(done => { const s = createServer().once('error', () => done(false)).once('listening', () => s.close(() => done(true))).listen(port, '0.0.0.0'); });
 const workspaceEnv = port => ({ ...process.env, IWSDK_RUNTIME_SCOPE: 'workspace', [settings.portEnv]: String(port), IWSDK_DEV_PORT: String(port) });
 const guard = (cwd, env, ...args) => spawnSync(process.execPath, [guardScript, ...args], { cwd, env, encoding: 'utf8', maxBuffer: 64e6 }).stdout ?? '';
 const serverRecorded = (cwd, env) => { try { return Boolean(JSON.parse(guard(cwd, env, 'status')).server); } catch { return false; } };
@@ -87,11 +86,12 @@ export async function main(argv = process.argv.slice(2)) {
   root = process.cwd();
   try { config = JSON.parse(readFileSync(join(root, 'iwsdk-agent-kit.config.json'), 'utf8')); } catch { config = {}; }
   settings = { npmScript: 'test:runtime', suite: 'scripts/test-runtime.mjs', linkedIgnored: [], firstPort: 8091, ...(config.verification?.smokeShards ?? {}) };
+  settings.portEnv = portEnvFrom(config);
   const shards = Number(argv.find(a => a.startsWith('--shards='))?.slice(9) ?? 2);
   const keepUp = argv.includes('--keep-up');
   const passthrough = argv.filter(a => !a.startsWith('--shards=') && a !== '--keep-up');
   if (!(Number.isInteger(shards) && shards >= 2 && shards <= 4)) throw Error('--shards must be 2..4');
-  if (!settings.portEnv) throw Error('set verification.smokeShards.portEnv in iwsdk-agent-kit.config.json to the env var your Vite config reads for server.port');
+  if (!settings.portEnv) throw Error('set verification.portEnv in iwsdk-agent-kit.config.json to the env var your Vite config reads for server.port');
   if (config.verification?.runtimeSmokesEnabled === false) throw Error('runtime smokes are paused (verification.runtimeSmokesEnabled is false)');
   if (!serverRecorded(root, process.env) || !devStatus(root, process.env).ready) throw Error('start this checkout\'s runtime first (npm run runtime -- dev up) and wait for browserCommandReady');
 

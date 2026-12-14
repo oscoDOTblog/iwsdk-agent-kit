@@ -45,13 +45,22 @@ export function stablePromptPrefix(role, projectContext) {
     '- Preserve partial work. Never reset, stash, discard, or overwrite unrelated work.',
     '- Do not change dependencies or save formats without explicit ownership and authorization.',
     '- No recursive agents, push, PR, or merge to the base branch.',
-    '- Prefer an independent headless emulator for runtime verification only in the assigned dedicated worktree. Follow the isolated-runtime procedure in AGENTS.md: distinct configured port, workspace-local MCP/CLI, IWSDK_RUNTIME_SCOPE=workspace, and own-session cleanup. Never use shared browser/headset sessions or bypass permissions; report blockers and request coordinated verification.',
-    '- For performance-sensitive work, capture comparable before/after FPS via the project perf commands if available; keep emulator and physical-headset results separate and report contention, dirty builds, or missing evidence. Daily integration history is coordinator-owned; do not start a shared session or fabricate measurements.',
+    '- Emulator work follows your role instructions and the Runtime line of your assignment. Never attach to, restart or stop a runtime you did not start, and never take over a headset.',
+    '- Performance captures are coordinator-only: they need an uncontended GPU. Note performance-sensitive changes in your report.',
     '- Run only checks actually available. Commit finished changes on the assigned branch.',
     '- Report exact checks, limitations, runtime acceptance steps, and commit hash.',
     '- If sandbox, network, or usage limits block work, report BLOCKED; never escalate.',
     '',
   ].join('\n');
+}
+/** What the worker may do with the emulator, from the runtime the runner assigned at launch. */
+export function runtimeLine(runtime) {
+  if (runtime?.port) {
+    return `your own emulator only, from your worktree. IWSDK_RUNTIME_SCOPE=workspace and ${runtime.portEnv}=${runtime.port} ` +
+      'are already set: use npm run runtime -- dev up | status | smoke COMMAND | dev down, and stop it before you finish.';
+  }
+  return 'no dedicated dev-server port is configured (verification.portEnv), so do not start an emulator. ' +
+    'Leave runtime checks to the coordinator and list the ones your change needs in your report.';
 }
 export function buildWorkerPrompt({ role, projectContext, checkpoint, feature, baseline }) {
   // The role, static rules and project context form a reusable prefix. All
@@ -66,6 +75,7 @@ export function buildWorkerPrompt({ role, projectContext, checkpoint, feature, b
       contentChanges: feature.contentChanges, runtimeRequired: feature.runtimeRequired,
     }, null, 2),
     'Baseline commit: ' + baseline,
+    'Runtime: ' + runtimeLine(feature.runtime),
     'Previous checkpoint (unverified; inspect before resuming):',
     checkpoint || '(first attempt; no previous checkpoint)',
     '',

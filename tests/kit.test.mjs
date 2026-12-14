@@ -80,3 +80,30 @@ test('CLAUDE.md that already loads AGENTS.md is not given a second copy of the k
   install(missing);
   assert.equal(readFileSync(join(missing, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
 });
+test('workers get a workspace-scoped runtime, and their own port only when the project names its port env var', async () => {
+  const { workerRuntime } = await import('../src/orchestrator.mjs');
+  const { workerEnvironment } = await import('../src/backends.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'iwsdk-worker-runtime-'));
+  const state = { features: [{ status: 'running', runtime: { port: 8101 } }, { status: 'pending' }] };
+  assert.deepEqual(await workerRuntime(dir, state), { scope: 'workspace', portEnv: null, port: null });
+  writeFileSync(join(dir, 'iwsdk-agent-kit.config.json'), JSON.stringify({ verification: { portEnv: 'MY_DEV_PORT' } }));
+  const runtime = await workerRuntime(dir, state);
+  assert.equal(runtime.portEnv, 'MY_DEV_PORT');
+  assert.ok(runtime.port > 8101, 'a running worker keeps its port');
+  const env = workerEnvironment('claude', { CLAUDECODE: '1', PATH: '/bin' }, runtime);
+  assert.equal(env.IWSDK_RUNTIME_SCOPE, 'workspace');
+  assert.equal(env.MY_DEV_PORT, String(runtime.port));
+  assert.equal(env.CLAUDECODE, undefined);
+  assert.equal(workerEnvironment('codex', {}, { scope: 'workspace', portEnv: null, port: null }).IWSDK_RUNTIME_SCOPE, 'workspace');
+  assert.equal(workerEnvironment('codex', {}).IWSDK_RUNTIME_SCOPE, undefined, 'preflight checks get no runtime');
+  // The shard driver reads the same setting (or its older smokeShards.portEnv spelling).
+  const { portEnvFrom } = await import('../src/ports.mjs');
+  assert.equal(portEnvFrom({ verification: { smokeShards: { portEnv: 'OLD' } } }), 'OLD');
+  assert.equal(portEnvFrom({ verification: { portEnv: 'NEW', smokeShards: { portEnv: 'OLD' } } }), 'NEW');
+});
+test('Claude workers may run their own runtime commands but nothing broader', () => {
+  const args = workerInvocation('claude', { worktree: '/tmp/w', attemptDirectory: '/tmp/a' }, '/tmp/git', 'Task').args;
+  const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--disallowedTools'));
+  for (const rule of ['Bash(npm run runtime -- dev *)', 'Bash(npm run runtime -- smoke *)']) assert.ok(allowed.includes(rule), rule);
+  assert.ok(!allowed.some(rule => /recover|perf|Bash\(npm run \*\)/.test(rule)));
+});
