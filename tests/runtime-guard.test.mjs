@@ -153,3 +153,23 @@ test('workspace scope allows concurrent independent worktrees while excluding sa
     rmSync(root, { recursive: true, force: true });
   }
 });
+test('GPU patch finds the Linux line in any dist file, applies once and never guesses', async () => {
+  const { patchGpu } = await import('../src/patch-iwsdk-gpu.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'iwsdk-kit-patch-'));
+  const dist = join(root, 'node_modules', '@iwsdk', 'vite-plugin-dev', 'dist');
+  try {
+    assert.match(patchGpu(root, 'linux').message, /not installed/);
+    mkdirSync(dist, { recursive: true });
+    const line = "    return { kind: 'hardware', useGl: 'angle', useAngle: 'gl', reason: 'auto' };\n";
+    writeFileSync(join(dist, 'index.js'), 'export * from "./index-abc123.js";\n');
+    writeFileSync(join(dist, 'index-abc123.js'), 'function pick() {\n' + line + '}\n'); // 1.3 moved it to a chunk
+    assert.match(patchGpu(root, 'darwin').message, /Linux only/);
+    const first = patchGpu(root, 'linux');
+    assert.equal(first.changed, true);
+    assert.match(readFileSync(join(dist, 'index-abc123.js'), 'utf8'), /useAngle: 'gl-egl'/);
+    assert.equal(patchGpu(root, 'linux').changed, false, 'second run is a no-op');
+    writeFileSync(join(dist, 'index-abc123.js'), line + line);
+    assert.match(patchGpu(root, 'linux').message, /found 2/, 'two copies: plugin changed, leave it alone');
+    assert.equal(readFileSync(join(dist, 'index-abc123.js'), 'utf8'), line + line);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
