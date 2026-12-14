@@ -88,7 +88,7 @@ test('default policy locks the project provider and never silently permits a sec
 test('detected coordinator must also match; project config alone cannot authorize cross-session use', () => {
   const policy = { configuredBackend: 'claude', coordinator: { backend: 'codex', source: 'CODEX_THREAD_ID' } };
   assert.throws(() => enforceProviderIsolation(policy, ['claude'], [], 'start'), /detected coordinator codex/);
-  assert.throws(() => enforceProviderIsolation(policy, ['codex'], [], 'start'), /configured claude/);
+  assert.throws(() => enforceProviderIsolation(policy, ['codex'], [], 'start'), /configured for claude/);
   assert.deepEqual(enforceProviderIsolation(policy, ['claude'],
     ['--allow-cross-provider', 'claude', '--approve'], 'start').explicitCrossProviderApprovals, ['claude']);
 });
