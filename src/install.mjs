@@ -35,6 +35,9 @@ function installClaudeInstructions(root, write, actions) {
   }
   if (!stat.isFile()) return actions.push({ path: claudePath, action: 'conflict', reason: 'Non-regular file preserved' });
   const text = readFileSync(claudePath, 'utf8');
+  // Kit 0.6 created CLAUDE.md holding only its own section, so Claude Code never read AGENTS.md (or IWSDK's
+  // guidance there). A file with nothing else in it becomes the import; one with the project's own lines keeps it.
+  if (!importsAgents(text) && text.includes(managedStart) && !removeSection(text).trim()) return write(claudePath, '@AGENTS.md\n');
   if (!importsAgents(text)) return write(claudePath, mergeSection(text, guidance));
   // Already imports AGENTS.md: drop a section an older kit version wrote here, so it is not loaded twice.
   if (text.includes(managedStart)) return write(claudePath, removeSection(text));

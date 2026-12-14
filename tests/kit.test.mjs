@@ -82,6 +82,16 @@ test('CLAUDE.md that already loads AGENTS.md is not given a second copy of the k
   symlinkSync('other.md', join(elsewhere, 'CLAUDE.md'));
   assert.ok(install(elsewhere).some(x => x.path.endsWith('CLAUDE.md') && x.action === 'conflict'));
   assert.equal(readFileSync(join(elsewhere, 'other.md'), 'utf8'), 'keep\n');
+  // Kit 0.6 wrote a CLAUDE.md holding only its section: it becomes the import (backed up), so Claude reads AGENTS.md.
+  const only = fresh();
+  writeFileSync(join(only, 'CLAUDE.md'), '<!-- iwsdk-agent-kit:start -->\nold guidance\n<!-- iwsdk-agent-kit:end -->\n');
+  assert.ok(install(only).some(x => x.path.endsWith('CLAUDE.md') && x.action === 'backup'));
+  assert.equal(readFileSync(join(only, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n');
+  // With the project's own lines next to it, the section is updated in place instead.
+  const mixed = fresh();
+  writeFileSync(join(mixed, 'CLAUDE.md'), '# Claude rules\n\n<!-- iwsdk-agent-kit:start -->\nold guidance\n<!-- iwsdk-agent-kit:end -->\n');
+  install(mixed);
+  assert.match(readFileSync(join(mixed, 'CLAUDE.md'), 'utf8'), /# Claude rules[\s\S]*iwsdk-runtime skill/);
   // No CLAUDE.md yet: create the same one-line import IWSDK uses.
   const missing = fresh();
   install(missing);
