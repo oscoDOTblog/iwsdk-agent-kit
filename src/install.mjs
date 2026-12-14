@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, readlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, dirname, relative } from 'node:path';
+import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectProject } from './doctor.mjs';
 const kitRoot = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -31,6 +31,31 @@ Do not invent SDK APIs, overwrite unrelated work, or claim unexecuted tests.
 Do not push, merge or deploy without explicit approval.
 Conductor Mode is opt-in, requires --approve, and never bypasses provider isolation.
 Do not treat model-generated review notes as evidence or allow auto-integration.`;
+// IWSDK 1.0+ (and many projects) make CLAUDE.md load AGENTS.md, either as a link or with an `@AGENTS.md` import line.
+// Writing the kit's section into both files would then load it twice in Claude Code, or fail on the link.
+const importsAgents = text => /^[ \t]*@(?:\.\/)?AGENTS\.md[ \t]*$/m.test(text);
+function removeSection(original) {
+  const start = original.indexOf(managedStart), end = original.indexOf(managedEnd);
+  if (start < 0 || end < start) return original;
+  return (original.slice(0, start).trimEnd() + '\n\n' + original.slice(end + managedEnd.length).trimStart()).trim() + '\n';
+}
+function installClaudeInstructions(root, write, actions) {
+  const agentsPath = join(root, 'AGENTS.md'), claudePath = join(root, 'CLAUDE.md');
+  let stat = null;
+  try { stat = lstatSync(claudePath); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (!stat) return write(claudePath, '@AGENTS.md\n', 'new-only');
+  if (stat.isSymbolicLink()) {
+    const target = resolve(dirname(claudePath), readlinkSync(claudePath));
+    if (target === agentsPath) return actions.push({ path: claudePath, action: 'unchanged', reason: 'Links to AGENTS.md' });
+    return actions.push({ path: claudePath, action: 'conflict', reason: 'Non-regular file preserved' });
+  }
+  if (!stat.isFile()) return actions.push({ path: claudePath, action: 'conflict', reason: 'Non-regular file preserved' });
+  const text = readFileSync(claudePath, 'utf8');
+  if (!importsAgents(text)) return write(claudePath, mergeSection(text, guidance));
+  // Already imports AGENTS.md: drop a section an older kit version wrote here, so it is not loaded twice.
+  if (text.includes(managedStart)) return write(claudePath, removeSection(text));
+  return actions.push({ path: claudePath, action: 'unchanged', reason: 'Imports AGENTS.md' });
+}
 function mergeSection(original, body) {
   const section = `${managedStart}\n${body}\n${managedEnd}`;
   if (!original.includes(managedStart) && !original.includes(managedEnd)) return original.trimEnd() + (original.trim() ? '\n\n' : '') + section + '\n';
@@ -157,11 +182,11 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
   if (!ignore.split(/\r?\n/).includes('.iwsdk-agent-kit-backups/')) {
     write(ignorePath, ignore.trimEnd() + (ignore.trim() ? '\n' : '') + '.iwsdk-agent-kit-backups/\n');
   }
-  for (const name of ['AGENTS.md','CLAUDE.md']) {
-    const path=join(root,name);
-    try { write(path,mergeSection(existsSync(path)?readFileSync(path,'utf8'):'',guidance)); }
-    catch(e){ actions.push({path,action:'conflict',reason:e.message}); }
-  }
+  const agentsPath = join(root, 'AGENTS.md');
+  try { write(agentsPath, mergeSection(existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : '', guidance)); }
+  catch (e) { actions.push({ path: agentsPath, action: 'conflict', reason: e.message }); }
+  try { installClaudeInstructions(root, write, actions); }
+  catch (e) { actions.push({ path: join(root, 'CLAUDE.md'), action: 'conflict', reason: e.message }); }
   const base = detected.git ? (()=> {
     for(const b of ['dev','main','master']) {
       const r = importGit(root,b); if(r) return b;
