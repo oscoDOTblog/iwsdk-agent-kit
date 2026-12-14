@@ -1,133 +1,151 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { install } from '../src/install.mjs';
+import { fileURLToPath } from 'node:url';
+import { install, NPM_SCRIPTS, TEMPLATES, TEMPLATE_VERSIONS } from '../src/install.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
-function fixture() {
+const fixtures = fileURLToPath(new URL('./fixtures/kit-0.6/', import.meta.url));
+const kit = fileURLToPath(new URL('../', import.meta.url));
+const manifest = root => join(root, '.iwsdk-agent-kit.manifest.json');
+const pkgScripts = root => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+function project(scripts = {}) {
   const root = mkdtempSync(join(tmpdir(), 'iwsdk-upgrade-'));
-  writeFileSync(join(root, 'package.json'), '{"name":"upgrade-test"}\n');
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'upgrade-test', scripts }, null, 2) + '\n');
   return root;
 }
-const script = root => join(root, 'scripts', 'agents.mjs');
-const manifest = root => join(root, '.iwsdk-agent-kit.manifest.json');
+/** A project as kit 0.6 left it: runner copies in scripts/, a hash manifest, 31 npm scripts and 0.6 agent files. */
+function installedBy06({ withManifest = true } = {}) {
+  const root = project({ dev: 'vite', 'agents:start': 'node scripts/agents.mjs start', 'agents:plan': 'node scripts/agents.mjs plan',
+    'dev:managed': 'node scripts/runtime-guard.mjs dev up', 'runtime:smoke': 'node scripts/runtime-guard.mjs run --require-server --gpu-check --require-hardware --' });
+  mkdirSync(join(root, 'scripts'));
+  const managed = {};
+  for (const name of ['agents', 'backends', 'runtime-guard', 'cli-sync']) {
+    const text = `// iwsdk-agent-kit 0.6 copy of ${name}\n`;
+    writeFileSync(join(root, 'scripts', name + '.mjs'), text);
+    managed[`scripts/${name}.mjs`] = hash(text);
+  }
+  if (withManifest) writeFileSync(manifest(root), JSON.stringify({ version: 1, managed }, null, 2) + '\n');
+  cpSync(fixtures, root, { recursive: true });
+  return root;
+}
 
-test('fresh install writes a content-hash manifest and is idempotent', () => {
-  const root = fixture();
+test('fresh install copies no runner, adds three npm aliases and is idempotent', () => {
+  const root = project({ test: 'node --test' });
   const preview = install(root, { dryRun: true });
-  assert.ok(preview.some(x => x.path === manifest(root) && x.action === 'create'));
-  assert.equal(existsSync(manifest(root)), false);
+  assert.ok(preview.some(x => x.action === 'create'));
+  assert.equal(existsSync(join(root, 'AGENTS.md')), false, 'dry run writes nothing');
   install(root);
-  const data = JSON.parse(readFileSync(manifest(root), 'utf8'));
-  assert.equal(data.version, 1);
-  assert.equal(data.managed['scripts/agents.mjs'], hash(readFileSync(script(root), 'utf8')));
-  const before = readFileSync(manifest(root), 'utf8');
-  const actions = install(root);
-  assert.ok(actions.some(x => x.path === script(root) && x.action === 'unchanged'));
-  assert.equal(readFileSync(manifest(root), 'utf8'), before);
+  assert.equal(existsSync(join(root, 'scripts')), false);
+  assert.equal(existsSync(manifest(root)), false);
+  assert.deepEqual(pkgScripts(root), { test: 'node --test', ...NPM_SCRIPTS });
+  assert.ok(install(root).every(x => x.action === 'unchanged'), 'second run changes nothing');
 });
 
-test('locally modified script is never overwritten by a routine upgrade or dry run', () => {
-  const root = fixture();
-  install(root);
-  const custom = '// customized sandbox policy\n';
-  writeFileSync(script(root), custom);
-  const beforeManifest = readFileSync(manifest(root), 'utf8');
+test('a project that never used the kit keeps its own scripts/ files', () => {
+  const root = project({ build: 'node scripts/agents.mjs' });
+  mkdirSync(join(root, 'scripts'));
+  writeFileSync(join(root, 'scripts', 'agents.mjs'), '// the project\'s own script\n');
+  writeFileSync(join(root, 'scripts', 'prompt.mjs'), '// the project\'s own script\n');
+  const actions = install(root);
+  assert.ok(!actions.some(x => x.action === 'conflict' || x.action === 'remove'));
+  assert.equal(readFileSync(join(root, 'scripts', 'agents.mjs'), 'utf8'), '// the project\'s own script\n');
+  assert.equal(pkgScripts(root).build, 'node scripts/agents.mjs');
+});
+
+test('0.6 install migrates: unmodified copies and manifest removed with backups, npm scripts replaced', () => {
+  const root = installedBy06();
+  const before = readdirSync(join(root, 'scripts'));
+  const preview = install(root, { dryRun: true });
+  assert.equal(preview.filter(x => x.action === 'remove').length, before.length + 1, 'copies plus manifest');
+  assert.deepEqual(readdirSync(join(root, 'scripts')), before, 'dry run removes nothing');
+  const actions = install(root);
+  assert.ok(!actions.some(x => x.action === 'conflict'), JSON.stringify(actions.filter(x => x.action === 'conflict')));
+  assert.equal(existsSync(join(root, 'scripts')), false, 'empty scripts/ folder removed');
+  assert.equal(existsSync(manifest(root)), false);
+  for (const a of actions.filter(x => x.action === 'backup' && x.path.includes('/scripts/'))) {
+    assert.match(readFileSync(a.backup, 'utf8'), /0\.6 copy/);
+  }
+  assert.deepEqual(pkgScripts(root), { dev: 'vite', ...NPM_SCRIPTS }, 'old defaults removed, project scripts kept');
+  // Unmodified 0.6 agent definitions are brought up to date, with a backup.
+  for (const [, to] of TEMPLATES) {
+    const current = readFileSync(join(kit, 'templates', to), 'utf8');
+    const changed = current !== readFileSync(join(fixtures, to), 'utf8');
+    assert.ok(actions.some(x => x.path === join(root, to) && x.action === (changed ? 'update' : 'unchanged')), to);
+    if (changed) assert.ok(actions.some(x => x.path === join(root, to) && x.action === 'backup'), to);
+    assert.equal(readFileSync(join(root, to), 'utf8'), current);
+  }
+  assert.ok(install(root).every(x => x.action === 'unchanged'));
+});
+
+test('one customized copy blocks every change until --force-managed backs it up', () => {
+  const root = installedBy06();
+  writeFileSync(join(root, 'scripts', 'agents.mjs'), '// customized sandbox policy\n');
+  const pkgBefore = readFileSync(join(root, 'package.json'), 'utf8');
   for (const options of [{ dryRun: true }, {}]) {
     const actions = install(root, options);
-    assert.ok(actions.some(x => x.path === script(root) && x.action === 'conflict'));
-    assert.equal(readFileSync(script(root), 'utf8'), custom);
-    assert.equal(readFileSync(manifest(root), 'utf8'), beforeManifest);
+    assert.ok(actions.every(x => x.action === 'conflict'));
+    assert.match(actions[0].reason, /--force-managed/);
+    assert.equal(readFileSync(join(root, 'scripts', 'agents.mjs'), 'utf8'), '// customized sandbox policy\n');
+    assert.ok(existsSync(join(root, 'scripts', 'backends.mjs')), 'clean copies are not removed alone');
+    assert.equal(readFileSync(join(root, 'package.json'), 'utf8'), pkgBefore);
   }
-  const forcePreview = install(root, { dryRun: true, forceManaged: true });
-  assert.ok(forcePreview.some(x => x.path === script(root) && x.action === 'backup'));
-  assert.equal(readFileSync(script(root), 'utf8'), custom);
   const forced = install(root, { forceManaged: true });
-  const backup = forced.find(x => x.path === script(root) && x.action === 'backup')?.backup;
-  assert.ok(backup && existsSync(backup));
-  assert.equal(readFileSync(backup, 'utf8'), custom);
-  assert.notEqual(readFileSync(script(root), 'utf8'), custom);
+  const saved = forced.find(x => x.action === 'backup' && x.path.endsWith('scripts/agents.mjs'));
+  assert.equal(readFileSync(saved.backup, 'utf8'), '// customized sandbox policy\n');
+  assert.equal(existsSync(join(root, 'scripts', 'agents.mjs')), false);
 });
 
-test('legacy installs without manifest preserve scripts until explicit backed-up migration', () => {
-  const root = fixture();
-  install(root);
+test('copies without a manifest (kit 0.5 and earlier) are unproven, so only --force-managed removes them', () => {
+  const root = installedBy06({ withManifest: false });
+  assert.ok(install(root).some(x => x.action === 'conflict' && x.path.endsWith('scripts/agents.mjs')));
+  assert.ok(existsSync(join(root, 'scripts', 'agents.mjs')));
+  install(root, { forceManaged: true });
+  assert.equal(existsSync(join(root, 'scripts', 'agents.mjs')), false);
+});
+
+test('a customized npm script that still runs a copy blocks the migration', () => {
+  const root = installedBy06();
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  pkg.scripts['agents:start'] = 'node scripts/agents.mjs start --my-flag';
+  writeFileSync(join(root, 'package.json'), JSON.stringify(pkg));
+  const actions = install(root);
+  assert.ok(actions.some(x => x.action === 'conflict' && /agents:start runs scripts\/agents\.mjs/.test(x.reason)));
+  assert.ok(existsSync(join(root, 'scripts', 'agents.mjs')));
+});
+
+test('symlinked copies and manifests are never followed', () => {
+  const root = installedBy06();
+  writeFileSync(join(root, 'outside.txt'), 'do not touch\n');
+  rmSync(join(root, 'scripts', 'agents.mjs'));
+  symlinkSync(join(root, 'outside.txt'), join(root, 'scripts', 'agents.mjs'));
+  assert.ok(install(root, { forceManaged: true }).some(x => x.action === 'conflict' && x.path.endsWith('scripts/agents.mjs')));
+  assert.equal(readFileSync(join(root, 'outside.txt'), 'utf8'), 'do not touch\n');
   rmSync(manifest(root));
-  const legacy = '// older project runner with local fixes\n';
-  writeFileSync(script(root), legacy);
-  const result = install(root);
-  assert.ok(result.some(x => x.path === script(root) && x.action === 'conflict'));
-  assert.equal(readFileSync(script(root), 'utf8'), legacy);
-  assert.equal(existsSync(manifest(root)), false, 'no partial manifest written on conflict');
-  const forced = install(root, { forceManaged: true });
-  assert.ok(forced.some(x => x.path === script(root) && x.action === 'backup'));
-  assert.notEqual(readFileSync(script(root), 'utf8'), legacy);
-});
-
-test('clean manifest-tracked older runner upgrades without force', () => {
-  const root = fixture();
-  install(root);
-  const old = '// known previous toolkit generated runner\n';
-  writeFileSync(script(root), old);
-  const data = JSON.parse(readFileSync(manifest(root), 'utf8'));
-  data.managed['scripts/agents.mjs'] = hash(old);
-  writeFileSync(manifest(root), JSON.stringify(data, null, 2) + '\n');
-  const result = install(root);
-  assert.ok(result.some(x => x.path === script(root) && x.action === 'backup'));
-  assert.ok(result.some(x => x.path === script(root) && x.action === 'update'));
-  assert.equal(JSON.parse(readFileSync(manifest(root), 'utf8')).managed['scripts/agents.mjs'],
-    hash(readFileSync(script(root), 'utf8')));
-});
-
-test('symlinked runner and manifest are not followed', () => {
-  const root = fixture();
-  install(root);
-  const external = join(root, 'outside.txt');
-  writeFileSync(external, 'do not overwrite\n');
-  rmSync(script(root));
-  symlinkSync(external, script(root));
-  const result = install(root);
-  assert.ok(result.some(x => x.path === script(root) && x.action === 'conflict'));
-  assert.equal(readFileSync(external, 'utf8'), 'do not overwrite\n');
-  rmSync(manifest(root));
-  symlinkSync(external, manifest(root));
+  symlinkSync(join(root, 'outside.txt'), manifest(root));
   assert.throws(() => install(root), /non-regular installer manifest/);
 });
 
-test('one customized script prevents a partial upgrade of other clean scripts', () => {
-  const root = fixture();
-  install(root);
-  const second = join(root, 'scripts', 'backends.mjs');
-  const old = '// old but manifest-tracked backends\n';
-  writeFileSync(second, old);
-  const data = JSON.parse(readFileSync(manifest(root), 'utf8'));
-  data.managed['scripts/backends.mjs'] = hash(old);
-  writeFileSync(manifest(root), JSON.stringify(data, null, 2) + '\n');
-  const previousManifest = readFileSync(manifest(root), 'utf8');
-  writeFileSync(script(root), '// custom runner\n');
-  const result = install(root);
-  assert.ok(result.some(x => x.path === script(root) && x.action === 'conflict'));
-  assert.equal(readFileSync(second, 'utf8'), old, 'otherwise-safe script must not update alone');
-  assert.equal(readFileSync(manifest(root), 'utf8'), previousManifest);
-  assert.equal(readFileSync(script(root), 'utf8'), '// custom runner\n');
+test('customized agent definitions and project commands are kept', () => {
+  const root = project({ dev: 'vite', postinstall: 'node custom.mjs', 'test:runtime': 'node game-smoke.mjs', runtime: 'my own runtime' });
+  mkdirSync(join(root, '.claude', 'agents'), { recursive: true });
+  writeFileSync(join(root, '.claude', 'agents', 'feature-engineer.md'), '# my own worker\n');
+  const actions = install(root);
+  assert.ok(actions.some(x => x.action === 'conflict' && x.path.endsWith('.claude/agents/feature-engineer.md')));
+  assert.ok(actions.some(x => x.action === 'conflict' && x.reason === 'Existing script runtime'));
+  assert.equal(readFileSync(join(root, '.claude', 'agents', 'feature-engineer.md'), 'utf8'), '# my own worker\n');
+  const scripts = pkgScripts(root);
+  assert.equal(scripts.runtime, 'my own runtime');
+  for (const name of ['dev', 'postinstall', 'test:runtime']) assert.ok(scripts[name]);
+  assert.equal(JSON.parse(readFileSync(join(root, 'iwsdk-agent-kit.config.json'), 'utf8')).agentExecution.subagentsEnabled, false);
 });
 
-test('runtime and solo modules install without replacing project commands', () => {
-  const root = fixture();
-  const pkg = join(root,'package.json');
-  const custom = {dev:'vite',postinstall:'node custom.mjs','test:runtime':'node game-smoke.mjs'};
-  writeFileSync(pkg,JSON.stringify({name:'upgrade-test',scripts:custom}));
-  install(root);
-  const result = JSON.parse(readFileSync(pkg,'utf8')).scripts;
-  for (const [key,value] of Object.entries(custom)) assert.equal(result[key],value);
-  assert.match(result['runtime:smoke'], /--require-hardware/);
-  assert.match(result['perf:daily'], /runtime-guard.*performance\.mjs capture/);
-  assert.equal(result['perf:report'],'node scripts/performance.mjs report');
-  assert.equal(result['agents:mode'],'node scripts/agents.mjs mode');
-  assert.equal(JSON.parse(readFileSync(join(root,'iwsdk-agent-kit.config.json'),'utf8')).agentExecution.subagentsEnabled,false);
-  const managed = JSON.parse(readFileSync(manifest(root),'utf8')).managed;
-  for (const name of ['runtime-guard','agent-execution-policy','check-gpu-renderer','patch-iwsdk-gpu','performance','performance-sample','cli-sync','cli-sync-worker','smoke-suite','smoke-shards']) assert.ok(managed['scripts/'+name+'.mjs']);
+test('every shipped agent definition is listed in templates/versions.json', () => {
+  // init only updates a project's copy that matches a listed version. Add the new hash when you change a template.
+  for (const [from, to] of TEMPLATES) {
+    assert.ok(TEMPLATE_VERSIONS[to]?.includes(hash(readFileSync(join(kit, from), 'utf8'))), `add sha256 of ${from} to templates/versions.json`);
+  }
 });

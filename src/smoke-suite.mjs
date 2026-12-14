@@ -11,9 +11,10 @@
 //   export const TIERS = { core: ['menu', 'grab'] };
 //   if (isMain(import.meta.url)) runSuite({ suite: SUITE, tiers: TIERS, prepare: script => reloadAndEnterXr(script) });
 //
-// Run it through the runtime guard (`npm run runtime:smoke -- node scripts/test-runtime.mjs ...`). Arguments:
+// Import it with `import { runSuite, isMain } from 'iwsdk-agent-kit/smoke-suite'` and run the suite through the runtime
+// guard (`npm run runtime -- smoke node scripts/test-runtime.mjs ...`). Arguments:
 //   --only=a,b        run these smokes            --from=name    resume from a smoke
-//   --tier=core       run a named tier             --shard=i/N    one of N time-balanced shards (smoke-shards.mjs)
+//   --tier=core       run a named tier             --shard=i/N    one of N time-balanced shards (runtime shards)
 //   --reuse-prepare   skip a preparation the previous passing smoke already did, for entries with { reusePrepare: true }
 //   --results=path    where to write this run's results (default artifacts/test-runtime.json)
 //

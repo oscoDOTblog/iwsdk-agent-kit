@@ -162,12 +162,12 @@ test('changing configured provider after plan also blocks an old pending batch',
       /Provider isolation blocked start/);
   }));
 
-test('installed project runner also blocks an unauthorized Claude subprocess', () =>
+test('the CLI an installed project runs also blocks an unauthorized Claude subprocess', () =>
   noCoordinatorEnv(async () => {
     const dir = createRepo('codex');
     install(dir);
     const child = spawnSync(process.execPath,
-      ['scripts/agents.mjs', 'plan', 'features.json', '--backend', 'claude'],
+      [join(process.cwd(), 'bin', 'iwsdk-agent-kit.mjs'), 'batch', 'plan', 'features.json', '--backend', 'claude'],
       { cwd: dir, encoding: 'utf8', env: {
         ...process.env,
         IWSDK_AGENT_COORDINATOR: 'codex',

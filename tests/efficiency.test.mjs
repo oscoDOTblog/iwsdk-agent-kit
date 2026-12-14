@@ -157,13 +157,9 @@ test('isolated review prompt is read-only and bounded; installer exposes all new
   const root = dir('iwsdk-install-v04-');
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'test' }));
   install(root);
-  for (const file of ['prompt.mjs', 'usage.mjs', 'review.mjs', 'cache-audit.mjs']) {
-    assert.ok(existsSync(join(root, 'scripts', file)));
-  }
+  assert.equal(existsSync(join(root, 'scripts')), false);
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts['agents:usage'], 'node scripts/agents.mjs usage');
-  assert.equal(pkg.scripts['agents:cache-audit'], 'node scripts/cache-audit.mjs');
-  assert.equal(pkg.scripts['agents:review-prompt'], 'node scripts/agents.mjs review-prompt');
+  assert.equal(pkg.scripts.agents, 'iwsdk-agent-kit batch', 'usage and review-prompt are agents subcommands');
 });
 
 test('installed batch usage, review-prompt and cache-audit commands work without model calls', () => {

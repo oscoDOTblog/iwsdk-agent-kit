@@ -1,0 +1,18 @@
+{
+  "_comment": "sha256 of every agent definition the kit has ever installed, current version included. init updates a project's copy (with a backup) only when it matches one of these, so it was never edited. tests/kit.test.mjs fails until a changed template's new hash is added here.",
+  ".codex/agents/feature_engineer.toml": [
+    "4224d436863038f6a5722cd8d73242c34cbc59a9df17c89f95b8ae64abdea998",
+    "b252a287ae8e8d64c8c6eec7d772feab189b20548f5dd73e6b55c60cdae97a87",
+    "c618b814d3021790555d13e388bbd817608e2d255cd5a679ec870ede39288515"
+  ],
+  ".claude/agents/feature-engineer.md": [
+    "59bacbb84e965728b3a35f9861c4e70deb2500c9f507b03c213face8ea15f70b",
+    "e30d918dbd38f3421ad8a47be7b307e4858bab5745d5beef920072cbf8e0d55d",
+    "b29a685c55df0f83ad2173e17d08dcb79dbcfbe5a13451d3375bf81667ee7c5e"
+  ],
+  ".opencode/agents/feature-engineer.md": [
+    "25081d641b6bc834b19bfa6c361de4c245ea28be7498a16d30132937d3b019f0",
+    "7818f1094178a14291dcb2ab29e078cfe0e168fec1e2e90fdf5e8332175365f1",
+    "8f70c8f56a080e3603fc29d8f5ed3e084f8b80ddb31f1a3908ce3342eafe68da"
+  ]
+}

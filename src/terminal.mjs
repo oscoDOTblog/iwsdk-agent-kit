@@ -7,7 +7,7 @@ const title = value => terminalText(value).replace(/([a-z0-9])([A-Z])/g, '$1 $2'
   .replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase()).replace(/^./, s => s.toUpperCase());
 const names = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
 const provider = value => Object.hasOwn(names, value) ? names[value] : terminalText(value);
-const actionTypes = ['create', 'update', 'backup', 'unchanged', 'conflict'];
+const actionTypes = ['create', 'update', 'remove', 'backup', 'unchanged', 'conflict'];
 function counts(actions) {
   const out = Object.fromEntries(actionTypes.map(key => [key, 0]));
   for (const a of actions) if (Object.hasOwn(out, a.action)) out[a.action]++;
@@ -64,6 +64,7 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   if (policy.warning) warnings.push(terminalText(policy.warning));
   if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
     warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
+  if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
   if (sshLock) warnings.push('Kit lockfile uses SSH. CI or teammates without GitHub SSH credentials may fail npm ci; review the dependency URL and lockfile.');
   if (!manifest) warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
   if (warnings.length) {
@@ -83,7 +84,7 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   return lines.join('\n');
 }
 const groups = [
-  ['Runner scripts', path => path.startsWith('scripts/')],
+  ['Old runner copies', path => path.startsWith('scripts/')],
   ['Agent definitions', path => /^\.(codex|claude|opencode)\/agents\//.test(path)],
   ['Project context', path => path === 'AGENT_CONTEXT.md'],
   ['Managed instructions', path => ['AGENTS.md','CLAUDE.md'].includes(path)],
@@ -94,7 +95,7 @@ const groups = [
 ];
 const pathFrom = (root, path) => relative(resolve(root), resolve(path)).split('\\').join('/');
 const countText = (c, dryRun) => actionTypes.filter(key => c[key]).map(key => c[key] + ' ' + ({
-  create: dryRun ? 'to create' : 'created', update: dryRun ? 'to update' : 'updated',
+  create: dryRun ? 'to create' : 'created', update: dryRun ? 'to update' : 'updated', remove: dryRun ? 'to remove' : 'removed',
   backup: dryRun ? 'planned backups' : 'backup records', unchanged: 'unchanged', conflict: 'conflicts',
 })[key]).join(' · ');
 export function formatInstall(actions, root, { color = false, verbose = false, dryRun = false } = {}) {
@@ -110,7 +111,7 @@ export function formatInstall(actions, root, { color = false, verbose = false, d
   for (const [name, items] of buckets) {
     if (!items.length) continue;
     const c = counts(items);
-    const status = c.conflict ? s.warn('!') : c.create || c.update ? (dryRun ? s.dim('→') : s.good('✓')) : s.dim('–');
+    const status = c.conflict ? s.warn('!') : c.create || c.update || c.remove ? (dryRun ? s.dim('→') : s.good('✓')) : s.dim('–');
     lines.push('  ' + status + ' ' + name.padEnd(23) + countText(c, dryRun));
   }
   if (verbose) {
@@ -130,7 +131,7 @@ export function formatInstall(actions, root, { color = false, verbose = false, d
   lines.push('');
   if (total.conflict) lines.push(s.warn(dryRun ? '! Preview contains conflicts' : '! Installation reported conflicts — inspect before using the runner'));
   else if (dryRun) lines.push(s.good('✓ Preview complete — no files written'));
-  else if (!total.create && !total.update) lines.push(s.good('✓ No updates needed'));
+  else if (!total.create && !total.update && !total.remove) lines.push(s.good('✓ No updates needed'));
   else lines.push(s.good('✓ Installation complete'));
   lines.push(s.dim('  No AI workers launched.'), s.dim('  Use --verbose for file details or --json for the complete action list.'));
   return lines.join('\n');

@@ -6,6 +6,12 @@
   "bin": {
     "iwsdk-agent-kit": "bin/iwsdk-agent-kit.mjs"
   },
+  "exports": {
+    "./cli-sync": "./src/cli-sync.mjs",
+    "./smoke-suite": "./src/smoke-suite.mjs",
+    "./runtime-guard": "./src/runtime-guard.mjs",
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "test": "node --import ./tests/setup.mjs --test tests/*.test.mjs",
     "doctor": "node bin/iwsdk-agent-kit.mjs doctor"

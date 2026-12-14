@@ -1,4 +1,4 @@
-// Synchronous IWSDK CLI calls without a process per call.
+// Synchronous IWSDK CLI calls without a process per call. Import from 'iwsdk-agent-kit/cli-sync'.
 //
 // Smokes are synchronous scripts, and each `execFileSync('./node_modules/.bin/iwsdk', ...)` used to start a new Node
 // process and load the whole CLI bundle (about 0.3-0.5 s) before the command itself ran. This module keeps one worker

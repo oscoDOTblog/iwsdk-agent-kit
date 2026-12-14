@@ -29,12 +29,12 @@ test('installer preserves existing agent instructions and is idempotent', () => 
   assert.match(first,/iwsdk-agent-kit:start/);
   assert.match(first,/IWSDK_RUNTIME_SCOPE=workspace/);
   assert.match(first,/distinct unused Vite server\.port/);
-  assert.match(first,/scripts\/cli-sync\.mjs/);
-  for (const name of ['cli-sync','cli-sync-worker','smoke-suite','smoke-shards']) assert.ok(existsSync(join(dir,'scripts',name+'.mjs')),name);
-  assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts['runtime:shards'],'node scripts/smoke-shards.mjs');
+  assert.match(first,/iwsdk-agent-kit\/cli-sync/);
+  assert.equal(existsSync(join(dir,'scripts')),false,'the runner stays in node_modules');
+  assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts.runtime,'iwsdk-agent-kit runtime');
   install(dir);
   assert.equal(readFileSync(join(dir,'AGENTS.md'),'utf8'),first);
-  assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts['agents:plan'],'node scripts/agents.mjs plan');
+  assert.equal(JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).scripts.agents,'iwsdk-agent-kit batch');
 });
 test('backends are explicit and batch configuration validates', () => {
   assert.equal(backendName(),'codex');

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { browserScript } from './browser-script.mjs';
 
 export function runtimeScope() {
   const scope = process.env.IWSDK_RUNTIME_SCOPE || 'shared';
@@ -13,6 +14,7 @@ export function runtimeScope() {
   return scope;
 }
 export const guardRoot = () => {
+  // GK_RUNTIME_GUARD_DIR is a deprecated alias kept so guards started by older project copies still match.
   const base = resolve(process.env.IWSDK_RUNTIME_GUARD_DIR || process.env.GK_RUNTIME_GUARD_DIR ||
     join(tmpdir(), 'iwsdk-runtime-guard-' + (process.getuid?.() ?? process.env.USER ?? 'unknown')));
   return runtimeScope() === 'workspace'
@@ -50,7 +52,7 @@ export function assertRuntimeLease() {
   if (!status.locked || !status.owner?.alive || status.owner.worktree !== worktree() ||
       status.owner.token !== process.env.IWSDK_RUNTIME_GUARD_TOKEN ||
       status.owner.pid !== Number(process.env.IWSDK_RUNTIME_GUARD_OWNER_PID)) {
-    throw new Error('Shared XR runtime not reserved; use npm run runtime:smoke -- COMMAND');
+    throw new Error('XR runtime not reserved; run this through npm run runtime -- smoke COMMAND (or runtime run)');
   }
   return status.owner;
 }
@@ -86,7 +88,7 @@ export async function acquireRuntime({ operation = 'runtime', waitMs = 0 } = {})
       throw new Error('Shared IWSDK runtime busy: ' +
         (owner ? 'PID ' + owner.pid + ' (' + owner.operation + ', ' + owner.worktree + ')' +
           (owner.alive ? ' is running' : ' is dead; recover --approve after checking for children') :
-          'owner is initializing or unknown') + '. Use --wait-ms 120000 or runtime:status.');
+          'owner is initializing or unknown') + '. Use --wait-ms 120000 or npm run runtime -- status.');
     }
     await sleep(Math.min(250, Math.max(1, until - Date.now())));
   }
@@ -123,7 +125,7 @@ function flag(args, name) {
 }
 export function assertServerOwnership(required = false) {
   const server = json(serverPath());
-  if (!server && required) throw new Error('No guarded IWSDK dev server; start one with npm run dev:managed');
+  if (!server && required) throw new Error('No guarded IWSDK dev server; start one with npm run runtime -- dev up');
   if (server && server.worktree !== worktree())
     throw new Error('IWSDK dev server owned by another worktree: ' + server.worktree +
       '. Do not restart or test against its live browser.');
@@ -153,7 +155,7 @@ const cli = () => {
   return path;
 };
 export function inspectGpu({ requireHardware = false } = {}) {
-  const result = spawnSync(cli(), ['browser', 'run', 'scripts/check-gpu-renderer.mjs'],
+  const result = spawnSync(cli(), ['browser', 'run', browserScript('check-gpu-renderer.mjs')],
     { encoding: 'utf8', timeout: 90000, maxBuffer: 8e6 });
   if (result.error || result.status !== 0)
     throw new Error('GPU diagnostic failed: ' + (result.error?.message || result.stderr || result.status));
@@ -181,7 +183,7 @@ function recordServer(action) {
 export async function main(argv = process.argv.slice(2)) {
   const [action, ...original] = argv;
   if (!action || ['help', '--help'].includes(action)) {
-    console.log('runtime guard: status | recover --approve | dev up|restart|down|status [flags] | gpu [--require-hardware] | run [--require-server] [--gpu-check] [--require-hardware] [--wait-ms N] -- COMMAND');
+    console.log('runtime: status | recover --approve | dev up|restart|down|status [flags] | gpu [--require-hardware] | smoke COMMAND | run [--require-server] [--gpu-check] [--require-hardware] [--wait-ms N] -- COMMAND | shards | patch-gpu');
     return 0;
   }
   if (action === 'status') { console.log(JSON.stringify(runtimeStatus(), null, 2)); return 0; }
@@ -211,7 +213,8 @@ export async function main(argv = process.argv.slice(2)) {
       if (!['up', 'down', 'restart'].includes(sub)) throw new Error('dev supports up/restart/down/status');
       if (args.includes('--foreground')) throw new Error('Guarded dev server must be detached; remove --foreground');
       assertServerOwnership(false);
-      const flags = sub === 'up' && args.length === 0 ? ['--headless', '--allow-browser-automation'] : args;
+      // up and restart default to a headless browser that runtime smokes can drive.
+      const flags = sub !== 'down' && args.length === 0 ? ['--headless', '--allow-browser-automation'] : args;
       const code = await runProcess(cli(), ['dev', sub, ...flags]);
       if (!code) {
         if (sub === 'down') rmSync(serverPath(), { force: true });

@@ -500,7 +500,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
         }
         f.status = 'pending'; delete f.error; break;
       }
-      default: fail('Commands: mode | subagents enable --approve | subagents disable | plan FILE | start/conduct/conduct-status/status/usage/evidence/collect/integrate/publish/cleanup ID | evidence ID FEATURE CRITERION --status passed --kind test --artifact FILE --note TEXT --approve | review-prompt ID FEATURE | checkpoint ID [FEATURE] | handoff/retry ID FEATURE --approve. Cross-provider: --allow-cross-provider BACKEND --approve.');
+      default: fail('Unknown batch command: ' + command + '. Run iwsdk-agent-kit --help for the list.');
     }
   });
 }
