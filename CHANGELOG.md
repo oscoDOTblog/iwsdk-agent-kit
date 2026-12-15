@@ -25,10 +25,15 @@ Leaner install, fixes found by running the kit under each coding CLI, and a migr
 
 - Preflight reads each CLI's help and stops a batch before any model call if a flag the kit passes is missing.
 - `doctor` flags projects that still have the 0.6 layout.
+- Release tags: CI tags each new `package.json` version on `main` (`v0.7.0`, ...) once tests pass. Install with `github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0` instead of `#main`.
+
+### Removed
+
+- The `doctor` warning about a `git+ssh` URL in the lockfile. npm 10 fetches this public repository over HTTPS whatever the lockfile says, so it was a false alarm.
 
 ### Upgrading from 0.6
 
-Update the dependency, then run `npx iwsdk-agent-kit init --dry-run`. Copies the old manifest proves unmodified are backed up and removed, old default npm scripts are replaced, and unmodified agent definitions are updated. A customized copy, or a custom npm script that still runs one, stops the migration before it changes anything. Port your changes, then use `--force-managed`. See [installation](docs/installation.md#upgrading-from-06).
+Update the dependency (`npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0"`), then run `npx iwsdk-agent-kit init --dry-run`. Copies the old manifest proves unmodified are backed up and removed, old default npm scripts are replaced, and unmodified agent definitions are updated. A customized copy, or a custom npm script that still runs one, stops the migration before it changes anything. Port your changes, then use `--force-managed`. See [installation](docs/installation.md#upgrading-from-06).
 
 Renamed commands: `agents:<command>` is now `agents -- <command>`. `dev:managed`, `dev:managed:down`, `dev:managed:status` and `dev:managed:restart` are now `runtime -- dev up|down|status|restart`. `runtime:<command>` is now `runtime -- <command>`, and `perf:<command>` is now `perf -- <command>`. `agents:cache-audit` is now `npx iwsdk-agent-kit cache-audit`.
 

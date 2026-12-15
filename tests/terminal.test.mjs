@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { outputOptions, formatDoctor, formatInstall, lockfileUsesSSH } from '../src/terminal.mjs';
+import { outputOptions, formatDoctor, formatInstall } from '../src/terminal.mjs';
 const bin = resolve('bin/iwsdk-agent-kit.mjs');
 const fixture = () => {
   const root = mkdtempSync(join(tmpdir(),'kit-terminal-'));
@@ -26,15 +26,16 @@ test('output options preserve JSON for captured output and disable color when re
   assert.equal(outputOptions(['--pretty'],{isTTY:false},{}).color,false);
   assert.throws(()=>outputOptions(['--json','--verbose']),/cannot be combined/);
 });
-test('doctor displays actual features, solo policy and advisory mismatch and SSH warnings',()=>{
+test('doctor displays actual features, solo policy and an advisory backend mismatch',()=>{
   const root=fixture();
   try{
     writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"codex"}');
+    // npm records GitHub dependencies as git+ssh, but fetches public repos over HTTPS: not worth a warning.
     writeFileSync(join(root,'package-lock.json'),JSON.stringify({packages:{'node_modules/iwsdk-agent-kit':{resolved:'git+ssh://git@github.com/example/kit.git#abc'}}}));
-    assert.equal(lockfileUsesSSH(root),true);
     const pretty=run(root,'doctor','--pretty');
     assert.equal(pretty.status,0,pretty.stderr);
-    for(const text of ['IWSDK Agent Kit','1.1.0','Hand tracking','Physics','Solo','Backend mismatch: Codex vs Claude Code','Kit lockfile uses SSH']) assert.ok(pretty.stdout.includes(text),text);
+    for(const text of ['IWSDK Agent Kit','1.1.0','Hand tracking','Physics','Solo','Backend mismatch: Codex vs Claude Code']) assert.ok(pretty.stdout.includes(text),text);
+    assert.doesNotMatch(pretty.stdout,/SSH/);
     assert.doesNotMatch(pretty.stdout,/\x1b\[/);
     const raw=run(root,'doctor','--json');
     assert.equal(raw.status,0,raw.stderr);

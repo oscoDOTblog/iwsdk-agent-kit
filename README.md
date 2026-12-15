@@ -2,14 +2,14 @@
 
 A workflow for coding agents in [Meta IWSDK](https://iwsdk.dev) projects. One agent works on its own by default. When you enable it, the kit runs **Codex**, **Claude Code** or **OpenCode** workers in isolated Git worktrees, with review and integration gates, a guard so agents never collide on the emulator, and daily frame-rate tracking.
 
-> **Experimental, v0.7.0.** Installed from GitHub, not yet published to npm. Tests use mock CLIs. Preflight checks each CLI's flags against the installed version (Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6 pass), but runs with logged-in workers and on a Quest headset have not been verified.
+> **Experimental, v0.7.0.** Installed from GitHub release tags (not the npm registry). Tests use mock CLIs. Preflight checks each CLI's flags against the installed version (Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6 pass), but runs with logged-in workers and on a Quest headset have not been verified.
 
 ## Quick start
 
 From your IWSDK project's root:
 
 ```bash
-npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
+npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0"
 npx iwsdk-agent-kit init --dry-run   # preview; writes nothing
 npx iwsdk-agent-kit init
 npx iwsdk-agent-kit doctor
@@ -22,7 +22,7 @@ npx iwsdk-agent-kit doctor
 - A `feature-engineer` agent definition for each CLI, `AGENT_CONTEXT.md` for shared project facts, and `iwsdk-agent-kit.config.json`.
 - Three npm aliases: `agents`, `runtime` and `perf`.
 
-The kit itself runs from `node_modules`, so nothing is copied into your `scripts/` folder. Review the changes and commit them. It never overwrites your own files: it backs up anything it updates to `.iwsdk-agent-kit-backups/` and reports anything it won't touch as a conflict (exit code 2).
+The kit itself runs from `node_modules`, so nothing is copied into your `scripts/` folder. `#semver:^0.7.0` follows the newest 0.7 release tag; see [choosing a version](docs/installation.md#choosing-a-version). Review the changes and commit them. It never overwrites your own files: it backs up anything it updates to `.iwsdk-agent-kit-backups/` and reports anything it won't touch as a conflict (exit code 2).
 
 **Upgrading from 0.6?** Run `init --dry-run` first. It removes the copied runner scripts once it can prove you never changed them, and stops without changing anything if you did. See [installation](docs/installation.md#upgrading-from-06) and the [changelog](CHANGELOG.md).
 

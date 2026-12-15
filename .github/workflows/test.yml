@@ -34,3 +34,23 @@ jobs:
           npm run agents -- mode
           npm run runtime -- status
           node --input-type=module -e "await import('iwsdk-agent-kit/cli-sync'); await import('iwsdk-agent-kit/smoke-suite')"
+  # Installs follow release tags (github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0), so every version that reaches main
+  # with passing tests gets its tag. Pushes that keep the same version change nothing.
+  tag:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the package version if it is new
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "$tag already exists"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+            echo "Tagged $GITHUB_SHA as $tag"
+          fi

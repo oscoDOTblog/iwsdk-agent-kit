@@ -7,4 +7,5 @@ Keep changes generic across IWSDK presets and SDK versions. Never commit game-sp
 - **What every session loads.** Keep the `AGENTS.md` section in `src/install.mjs` short; a test caps it at 2,000 characters. Procedures belong in `skills/`.
 - **CLI flags.** If you change a flag in `src/backends.mjs`, update `REQUIRED_FLAGS` and check it against the current CLI's `--help`.
 - **Changelog.** Note user-visible changes in `CHANGELOG.md`, including renamed commands and upgrade steps.
+- **Releases.** Bump `version` in `package.json` in the PR. Once it merges and tests pass on `main`, CI tags it (`v0.7.1`), and projects installed with `#semver:^0.7.0` pick it up with `npm update iwsdk-agent-kit`.
 - **Live checks.** List any check that needs a signed-in CLI or a headset separately in your PR. Mocked tests do not cover them.

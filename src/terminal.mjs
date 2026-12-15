@@ -1,5 +1,4 @@
 import { basename, relative, resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
 
 // Sanitize project-controlled text before displaying it on a terminal.
 export const terminalText = value => String(value ?? 'unknown').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
@@ -27,14 +26,7 @@ function styles(color) {
   const paint = code => value => color ? '\x1b[' + code + 'm' + value + '\x1b[0m' : value;
   return { accent: paint('1;35'), good: paint('32'), warn: paint('33'), dim: paint('2'), heading: paint('1') };
 }
-export function lockfileUsesSSH(root) {
-  try {
-    const lock = JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8'));
-    const entry = lock.packages?.['node_modules/iwsdk-agent-kit'] ?? lock.dependencies?.['iwsdk-agent-kit'];
-    return /^(?:git\+ssh:|ssh:|git@)/i.test(entry?.resolved ?? entry?.version ?? '');
-  } catch { return false; }
-}
-export function formatDoctor(info, { color = false, verbose = false, subagentsEnabled = false, sshLock = false } = {}) {
+export function formatDoctor(info, { color = false, verbose = false, subagentsEnabled = false } = {}) {
   const s = styles(color), manifest = info.manifest && typeof info.manifest === 'object' ? info.manifest : null;
   const policy = info.providerPolicy ?? {}, xr = manifest?.world?.xr;
   const lines = [s.accent('◆ IWSDK Agent Kit'), s.dim('  Project diagnostics'), '', s.heading('PROJECT')];
@@ -66,7 +58,6 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
     warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
   if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
-  if (sshLock) warnings.push('Kit lockfile uses SSH. CI or teammates without GitHub SSH credentials may fail npm ci; review the dependency URL and lockfile.');
   if (!manifest) warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
   if (warnings.length) {
     lines.push('', s.heading('WARNINGS'));

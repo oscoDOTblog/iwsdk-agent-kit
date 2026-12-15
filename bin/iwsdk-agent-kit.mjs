@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { install } from '../src/install.mjs';
 import { inspectProject } from '../src/doctor.mjs';
 import { readAgentExecutionPolicy } from '../src/agent-execution-policy.mjs';
-import { outputOptions, formatDoctor, formatInstall, lockfileUsesSSH, terminalText } from '../src/terminal.mjs';
+import { outputOptions, formatDoctor, formatInstall, terminalText } from '../src/terminal.mjs';
 
 export const HELP = `iwsdk-agent-kit <command>
 
@@ -61,7 +61,7 @@ export async function main(argv = process.argv.slice(2)) {
     const options = outputOptions(flags);
     const info = inspectProject(target);
     console.log(options.json ? JSON.stringify(info, null, 2) : formatDoctor(info, {
-      ...options, subagentsEnabled: readAgentExecutionPolicy(target).subagentsEnabled, sshLock: lockfileUsesSSH(target),
+      ...options, subagentsEnabled: readAgentExecutionPolicy(target).subagentsEnabled,
     }));
     return 0;
   }

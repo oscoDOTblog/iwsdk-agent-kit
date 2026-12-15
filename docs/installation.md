@@ -6,7 +6,7 @@ You need a project with `package.json`, Node.js 22.12 or later, Git for the work
 
 ```bash
 cd /path/to/your-iwsdk-project
-npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
+npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0"
 npx iwsdk-agent-kit doctor --pretty
 npx iwsdk-agent-kit init --dry-run --pretty
 npx iwsdk-agent-kit init --pretty
@@ -48,7 +48,7 @@ Exit codes: 0 for success (doctor warnings are advisory), 1 for errors, 2 for in
 Kit 0.6 copied its runner into `scripts/`, recorded hashes in `.iwsdk-agent-kit.manifest.json` and added 31 npm scripts. 0.7 runs from `node_modules`.
 
 ```bash
-npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
+npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0"
 npx iwsdk-agent-kit init --dry-run --verbose
 npx iwsdk-agent-kit init --pretty
 npx iwsdk-agent-kit doctor --pretty
@@ -66,17 +66,18 @@ Update anything that imported the copies: `./cli-sync.mjs` becomes `iwsdk-agent-
 
 If your project's config says `"backend"` is a retired provider, replace it and remove its model pin. Stopped batches are not rewritten. Keep their worktrees and review their checkpoints before you reassign them.
 
-## Pinning and the SSH lockfile warning
+## Choosing a version
 
-Until the kit is on npm, use your normal reviewed pinning strategy rather than following `main`. npm may record a GitHub dependency as a `git+ssh` URL in `package-lock.json` even when `package.json` uses the `github:` shorthand. Then a CI runner or teammate without GitHub SSH keys cannot run `npm ci`, and `doctor` warns about it.
-
-For a portable install, pin an HTTPS Git URL to a full commit SHA you have reviewed:
+The kit is installed from GitHub, not the npm registry. Every version merged to `main` is tagged (`v0.7.0`, ...), and npm can follow those tags with a semver range:
 
 ```bash
-npm install --save-dev "git+https://github.com/oscoDOTblog/iwsdk-agent-kit.git#<full-commit-sha>"
+npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0"   # newest 0.7.x
+npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#v0.7.0"          # exactly 0.7.0
 ```
 
-Check the lockfile and test `npm ci` in a clean environment without SSH credentials. If npm still resolves SSH, review your Git URL rewrite rules. Do not delete the lockfile or run `npm audit fix --force` just to silence the warning.
+`package.json` keeps the spec you chose, and `package-lock.json` pins the exact commit, so `npm ci` installs the same code everywhere. `npm update iwsdk-agent-kit` moves to the newest tag in the range. Avoid `#main`: a fresh install gets whatever `main` is that day.
+
+The lockfile records the dependency as `git+ssh://git@github.com/...`. That is expected and needs no SSH key: for a public repository, npm 10 (which ships with Node 22) downloads the pinned commit over HTTPS.
 
 ## Provider mismatch or unresolved auto
 
