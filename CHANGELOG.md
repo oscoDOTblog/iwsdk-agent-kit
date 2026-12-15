@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.1
+
+Fixes found by running feature workers in linked worktrees under each coding CLI.
+
+### Fixed
+
+- **Codex workers could not commit.** The `workspace-write` sandbox mounts every `.git` read-only, including the common Git directory a linked worktree commits through, and `--add-dir` does not lift it: `git commit` failed with `index.lock: Read-only file system`. Codex workers now run under an `iwsdk-worker` permission profile that grants writes to the worktree's own Git directory, the object store and that branch's ref and reflog directories only. Before each launch, `codex sandbox` probes those grants (no model call). Preflight checks that the profile loads.
+- **OpenCode workers** run with `--standalone`, so each session stays rooted in its own worktree instead of the shared background server's checkout. A `--` now ends the flags: the prompt starts with the role file's `---` frontmatter, which OpenCode rejected as an unknown flag before the model ran. Preflight requires `--standalone`.
+- The runner resolves each linked worktree's real Git directory (Git suffixes its name when one is taken) and creates the branch's reflog directory before launch.
+- A delayed worker launch whose attempt a retry had already canceled failed the authorization check instead of exiting quietly. The worker now claims its attempt first.
+
+### Docs
+
+- `docs/smoke-performance.md` and the `iwsdk-runtime` skill: time rates against measured wall-clock spans, check durable and specific evidence, A/B a red smoke against the previous source, and wait for the XR offer after a reload.
+
+## 0.7.0
 
 Leaner install, fixes found by running the kit under each coding CLI, and a migration from 0.6.
 

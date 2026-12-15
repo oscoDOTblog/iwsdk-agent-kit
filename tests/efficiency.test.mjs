@@ -103,7 +103,7 @@ test('model pins and context budgets are opt-in and validated before a worker st
   const settings = readPromptSettings(root);
   assert.equal(settings.workerModels.claude, 'opus');
   assert.equal(settings.promptContextBudget.handoffChars, 1200);
-  const f = { worktree: '/tmp/feature', attemptDirectory: '/tmp/log' };
+  const f = { worktree: '/tmp/feature', attemptDirectory: '/tmp/log', gitDir: '/tmp/git/worktrees/feature', branch: 'agent/feature' };
   const codex = workerInvocation('codex', f, '/tmp/git', 'Task', { model: settings.workerModels.codex });
   assert.deepEqual(codex.args.slice(0, 3), ['exec', '-m', 'gpt-5.3-codex']);
   assert.ok(workerInvocation('claude', f, '/tmp/git', 'Task', { model: 'opus' }).args.includes('--model'));

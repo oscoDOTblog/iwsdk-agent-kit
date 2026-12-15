@@ -39,6 +39,8 @@ After `dev up`, confirm the reported URL and port and that `dev status` shows `b
 - Read several components in one `ecs query`, or use a browser-realm script (`iwsdk browser run`) to get many values in one call.
 - Poll by wall clock for the state you expect, with a deadline, and check the value you polled. A fixed sleep costs its full length every run and still fails when the state is late. Keep fixed waits only to prove that something stays the same.
 - Every failed check prints the value it saw. Do not edit app source while smokes run: the dev server reloads the page mid-run.
+- Check durable evidence (a counter, a score, entity state) over a speech line or toast that a later event replaces, and match the specific value, not any value of its kind. Time rates against the wall-clock span you measured.
+- Before fixing a red smoke, rerun it against the previous source. If it fails there too, the failure is pre-existing: fix it separately and say so.
 - List smokes in a suite module run by `runSuite` from `iwsdk-agent-kit/smoke-suite`. Run a small core tier on every change and the full suite before a release. Mark `reusePrepare` only on smokes proven to pass after a sibling on the same page, and `solo` on frame-timing smokes that fail when another emulator shares the GPU.
 
 Full reference: `node_modules/iwsdk-agent-kit/docs/runtime-guard.md` and `docs/smoke-performance.md`.

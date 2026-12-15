@@ -258,7 +258,8 @@ test('auto detects OpenCode without requiring an explicit coordinator override',
 test('preflight stops a batch before any worktree or model call when the CLI lacks a flag the kit passes', () =>
   noCoordinatorEnv(async () => {
     const { missingFlags, REQUIRED_FLAGS } = await import('../src/backends.mjs');
-    assert.deepEqual(missingFlags('opencode', 'run [message]\n  --model  --agent  --format'), []);
+    assert.deepEqual(missingFlags('opencode', 'run [message]\n  --standalone  --model  --agent  --format'), []);
+    assert.deepEqual(missingFlags('opencode', 'run [message]\n  --model  --agent  --format'), ['--standalone']);
     assert.deepEqual(missingFlags('claude', REQUIRED_FLAGS.claude.filter(f => f !== '--agent').join(' ')), ['--agent']);
     const dir = createRepo('claude');
     const bin = mkdtempSync(join(tmpdir(), 'iwsdk-fake-cli-'));

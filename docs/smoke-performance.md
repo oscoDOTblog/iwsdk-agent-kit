@@ -51,6 +51,26 @@ Two more habits keep failures fast to diagnose:
 - Every failed check prints the value it saw.
 - Never edit app source while smokes run, because the dev server reloads the page in the middle of the run.
 
+When you measure a rate (frames, speed, a cooldown), divide by the wall-clock span between the samples you actually
+took, not by the sample count times the nominal interval. A slow CLI read stretches each sample, and the nominal
+figure then reports a rate the app never ran at.
+
+## 3a. Check evidence that lasts
+
+- Prefer durable evidence (a counter, a score, a saved field, an entity's state) over presentation that a later event
+  replaces: a speech line, a toast, a reaction animation. The next speaker can overwrite a line before the poll reads
+  it, and the smoke fails on a healthy build. If the transient value is the only evidence, read it from the component
+  that holds it in the same call that triggers it, and make the app hold it long enough to be read.
+- Match the specific evidence. A pattern that accepts any line of a kind, or any non-empty value, also passes when a
+  different event produced it.
+
+## 3b. New failure or old one?
+
+Before changing code to fix a red smoke, run it against the previous source: check out the old `src/` (or stash the
+change), wait for the reloaded world, run the smoke, then restore. If the old source fails the same way, the failure is
+pre-existing, usually a timing assumption in the smoke itself. Fix it separately and say so in the report. Expect
+aborted-request noise in the browser log around the reload; it is not an app error.
+
 ## 4. Page preparation (`iwsdk-agent-kit/smoke-suite`)
 
 List the smokes in a suite module and let `runSuite` run them:
@@ -69,7 +89,8 @@ if (isMain(import.meta.url)) runSuite({ suite: SUITE, tiers: TIERS, prepare: scr
 ```
 
 - `prepare(script)` is the project's own preparation: run the browser script, wait for the reloaded world, then
-  re-enter XR. Poll each of those steps; never sleep a fixed time.
+  re-enter XR. Poll each of those steps; never sleep a fixed time. After a reload, wait until the page offers an XR
+  session again before entering: an enter request sent while the world is still loading fails intermittently.
 - With `--reuse-prepare`, an entry marked `{ reusePrepare: true }` skips a preparation that the previous smoke already
   did, but only if that smoke passed. Mark only smokes proven to pass after their sibling on the same page; most smokes
   change saved state and need a fresh page.
