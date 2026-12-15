@@ -14,6 +14,7 @@ import { readProviderPolicy, enforceProviderIsolation } from './provider-policy.
 import { recordEvidence, inspectEvidence } from './evidence.mjs';
 import { readAgentExecutionPolicy, enforceAgentExecutionPolicy } from './agent-execution-policy.mjs';
 import { freePort, portEnvFrom } from './ports.mjs';
+import { codexWriteProbe } from './codex-sandbox.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const fail = message => { throw new Error(message); };
@@ -164,14 +165,15 @@ function prompt(state, f) {
 }
 async function worker(specPath) {
   const { state, feature: f, common, providerAuthorization } = json(specPath);
+  // Exclusive claim closes the spawn/PID-persistence crash window. Retry cancels unclaimed attempts.
+  // Claim first: a delayed launch whose attempt a retry already canceled must exit quietly, not fail.
+  let claim;
+  try { claim = openSync(join(f.attemptDirectory, 'claim.json'), 'wx'); } catch { return; }
+  writeFileSync(claim, JSON.stringify({ pid: process.pid })); closeSync(claim);
   const workerBackend = backendName(f.backend ?? state.backend);
   if (!providerAuthorization?.requested?.includes(workerBackend)) {
     fail('Missing provider authorization from coordinator start; refusing to launch a model worker');
   }
-  // Exclusive claim closes the spawn/PID-persistence crash window. Retry cancels unclaimed attempts.
-  let claim;
-  try { claim = openSync(join(f.attemptDirectory, 'claim.json'), 'wx'); } catch { return; }
-  writeFileSync(claim, JSON.stringify({ pid: process.pid })); closeSync(claim);
   const log = openSync(join(f.attemptDirectory, 'worker.jsonl'), 'a');
   let result;
   try {
@@ -214,6 +216,11 @@ function createFeature(state, f) {
     if (git(state.repo, 'rev-parse', dependency.branch) !== dependency.head) fail(`Prerequisite branch changed: ${id}`);
     git(f.worktree, 'merge', '--no-edit', '--no-ff', dependency.head);
   }
+  // Resolve the linked worktree's real Git directory (Git may suffix its name) and create the branch's reflog
+  // directory now, so a sandboxed worker's grants name directories that exist.
+  f.gitDir = git(f.worktree, 'rev-parse', '--path-format=absolute', '--git-dir');
+  const common = resolve(f.worktree, git(f.worktree, 'rev-parse', '--git-common-dir'));
+  mkdirSync(dirname(join(common, 'logs', 'refs', 'heads', f.branch)), { recursive: true });
   f.startHead ??= git(f.worktree, 'rev-parse', 'HEAD');
 }
 async function start(ctx, state, flags, options = {}) {
@@ -258,6 +265,11 @@ async function start(ctx, state, flags, options = {}) {
       enforceAgentExecutionPolicy(readAgentExecutionPolicy(ctx.repo), flags, 'start');
       try {
         createFeature(state, f);
+        const backend = backendName(f.backend ?? state.backend);
+        if (backend === 'codex') {
+          const probe = codexWriteProbe(f, ctx.common);
+          run(probe.command, probe.args, f.worktree, { env: workerEnvironment(backend) });
+        }
         f.attempt = (f.attempt ?? 0) + 1;
         f.runtime = await workerRuntime(ctx.repo, state);
         f.attemptDirectory = join(state.directory, f.id, String(f.attempt));

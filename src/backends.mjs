@@ -1,3 +1,5 @@
+import { CODEX_PROFILE, codexSandboxArgs } from './codex-sandbox.mjs';
+
 // A batch has one default CLI; explicit, reviewed handoffs can change a stopped feature's CLI.
 export const BACKENDS = Object.freeze(['codex', 'claude', 'opencode']);
 export function backendName(value = 'codex') {
@@ -30,8 +32,8 @@ export function workerInvocation(value, feature, common, prompt, options = {}) {
   }
   if (backend === 'codex') return {
     command: 'codex',
-    args: ['exec', ...(model ? ['-m', model] : []), '--strict-config', '--sandbox', 'workspace-write', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false',
-      '--add-dir', common, '--cd', feature.worktree, '--json',
+    args: ['exec', ...(model ? ['-m', model] : []), '--strict-config', ...codexSandboxArgs(feature, common), '-c', 'approval_policy="never"', '-c', 'agents.enabled=false',
+      '--cd', feature.worktree, '--json',
       '--output-last-message', `${feature.attemptDirectory}/summary.md`, '-'],
     stdin: prompt,
   };
@@ -44,7 +46,10 @@ export function workerInvocation(value, feature, common, prompt, options = {}) {
   // OpenCode agent grants only listed commands. Do not use --auto.
   return {
     command: 'opencode',
-    args: ['run', ...(model ? ['--model', model] : []), '--agent', 'feature-engineer', '--format', 'json', prompt],
+    // A private server keeps each worker's session rooted in its own worktree: the shared background server can reuse
+    // the coordinator's checkout, which the feature role cannot leave. The prompt starts with the role file's YAML
+    // frontmatter (`---`); without `--` before it, OpenCode's flag parser rejects it before the model runs.
+    args: ['run', '--standalone', ...(model ? ['--model', model] : []), '--agent', 'feature-engineer', '--format', 'json', '--', prompt],
     stdin: '',
   };
 }
@@ -71,21 +76,24 @@ export function workerEnvironment(value, source = process.env, runtime = null) {
 /**
  * Every flag (and the dontAsk mode) workerInvocation passes. Preflight reads the installed CLI's help and stops the
  * batch before any model call if one is missing, so a renamed flag fails clearly instead of mid-run.
- * Checked against Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6.
+ * Checked against Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6; the Codex permission profile against Codex
+ * 0.177.1 and OpenCode --standalone against OpenCode 2.4.3.
  */
 export const REQUIRED_FLAGS = Object.freeze({
   claude: ['--print', '--model', '--agent', '--output-format', '--permission-mode', 'dontAsk', '--allowedTools', '--disallowedTools'],
-  codex: ['--model', '--strict-config', '--sandbox', '--add-dir', '--cd', '--json', '--output-last-message'],
-  opencode: ['--model', '--agent', '--format'],
+  codex: ['--model', '--strict-config', '--config', '--cd', '--json', '--output-last-message'],
+  opencode: ['--standalone', '--model', '--agent', '--format'],
 });
 export function missingFlags(value, help) {
   return REQUIRED_FLAGS[backendName(value)].filter(flag => !String(help).includes(flag));
 }
+const PROFILE = ['-c', `default_permissions="${CODEX_PROFILE}"`, '-c', `permissions.${CODEX_PROFILE}={extends=":workspace"}`];
 export function preflightFor(value) {
   const backend = backendName(value);
   if (backend === 'codex') return [
-    { command: 'codex', args: ['--strict-config', '-s', 'workspace-write', '-a', 'never', '-c', 'agents.enabled=false', 'app-server', '--print-startup-config'] },
-    { command: 'codex', args: ['sandbox', '-c', 'sandbox_mode="workspace-write"', '-c', 'approval_policy="never"', '--', '/bin/true'] },
+    // The worker's exact grants are probed per worktree at launch (codexWriteProbe); here, that the profile loads.
+    { command: 'codex', args: ['--strict-config', ...PROFILE, '-a', 'never', '-c', 'agents.enabled=false', 'app-server', '--print-startup-config'] },
+    { command: 'codex', args: ['sandbox', ...PROFILE, '--', '/bin/true'] },
     { command: 'codex', args: ['exec', '--help'], flags: true },
   ];
   // OpenCode lists the flags the kit uses on its run subcommand.

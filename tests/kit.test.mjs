@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, lstatSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, lstatSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { install } from '../src/install.mjs';
@@ -46,7 +47,7 @@ test('installer preserves existing agent instructions and is idempotent', () => 
 test('backends are explicit and batch configuration validates', () => {
   assert.equal(backendName(),'codex');
   assert.throws(()=>backendName('bad'),/Unsupported/);
-  const f={worktree:'/tmp/feature',attemptDirectory:'/tmp/logs'};
+  const f={worktree:'/tmp/feature',attemptDirectory:'/tmp/logs',gitDir:'/tmp/git/worktrees/feature',branch:'agent/first'};
   for(const backend of ['codex','claude','opencode']) assert.ok(workerInvocation(backend,f,'/tmp/git','Implement').command);
   const batch=parseBatch({id:'sample',features:[{id:'first',description:'Build feature',owns:['src/feature/'],acceptance:['Works'],interfaces:'none',contentChanges:false,runtimeRequired:false}]});
   assert.equal(batch.backend,'codex');
@@ -123,4 +124,43 @@ test('Claude workers may run their own runtime commands but nothing broader', ()
   const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--disallowedTools'));
   for (const rule of ['Bash(npm run runtime -- dev *)', 'Bash(npm run runtime -- smoke *)']) assert.ok(allowed.includes(rule), rule);
   assert.ok(!allowed.some(rule => /recover|perf|Bash\(npm run \*\)/.test(rule)));
+});
+
+test('Codex workers get explicit Git grants instead of the legacy sandbox', async () => {
+  const { codexWritableRoots, codexWriteProbe } = await import('../src/codex-sandbox.mjs');
+  const f = { worktree: '/tmp/w', attemptDirectory: '/tmp/a', gitDir: '/repo/.git/worktrees/w1', branch: 'agent/first' };
+  assert.deepEqual(codexWritableRoots(f, '/repo/.git'), ['/repo/.git/worktrees/w1', '/repo/.git/objects',
+    '/repo/.git/refs/heads/agent', '/repo/.git/logs/refs/heads/agent']);
+  const args = workerInvocation('codex', f, '/repo/.git', 'Task').args;
+  // workspace-write keeps every .git read-only, so a linked worktree could not write its index.lock.
+  assert.ok(!args.includes('--sandbox') && !args.includes('--add-dir'));
+  assert.ok(args.includes('default_permissions="iwsdk-worker"'));
+  assert.ok(args.some(a => a.startsWith('permissions.iwsdk-worker={extends=":workspace",filesystem={"/repo/.git/worktrees/w1"="write"')));
+  assert.throws(() => workerInvocation('codex', { worktree: '/tmp/w', attemptDirectory: '/tmp/a' }, '/repo/.git', 'Task'), /Git directory/);
+  const probe = codexWriteProbe(f, '/repo/.git');
+  assert.equal(probe.args[0], 'sandbox');
+  assert.deepEqual(probe.args.slice(-4), codexWritableRoots(f, '/repo/.git'));
+});
+test('the Codex grant paths are the ones a linked worktree commit writes', async () => {
+  const { codexWritableRoots } = await import('../src/codex-sandbox.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'kit-grants-'));
+  const g = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const main = join(dir, 'main'); mkdirSync(main);
+  g(main, 'init', '-q', '-b', 'main'); g(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base');
+  // A taken worktree name makes Git suffix the linked worktree's directory, so the runner must ask Git.
+  mkdirSync(join(main, '.git', 'worktrees', 'wt'), { recursive: true });
+  const wt = join(dir, 'wt'); g(main, 'worktree', 'add', '-q', '-b', 'agent/first', wt);
+  const f = { gitDir: g(wt, 'rev-parse', '--path-format=absolute', '--git-dir'), branch: 'agent/first' };
+  assert.notEqual(f.gitDir, join(main, '.git', 'worktrees', 'wt'));
+  const roots = codexWritableRoots(f, join(main, '.git'));
+  writeFileSync(join(wt, 'x'), 'x'); g(wt, 'add', 'x'); g(wt, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'x');
+  const written = [join(f.gitDir, 'index'), join(main, '.git', 'refs', 'heads', 'agent', 'first'),
+    join(main, '.git', 'logs', 'refs', 'heads', 'agent', 'first')];
+  for (const path of written) assert.ok(existsSync(path) && roots.some(root => path.startsWith(root + '/')), path);
+  rmSync(dir, { recursive: true, force: true });
+});
+test('OpenCode workers run a private server and end flags before the prompt', () => {
+  const args = workerInvocation('opencode', { worktree: '/tmp/w', attemptDirectory: '/tmp/a' }, '/tmp/git', '---\nrole').args;
+  assert.ok(args.includes('--standalone'));
+  assert.deepEqual(args.slice(-2), ['--', '---\nrole'], 'a prompt starting with --- must not parse as a flag');
 });
