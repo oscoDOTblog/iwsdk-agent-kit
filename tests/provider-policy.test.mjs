@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -88,7 +88,7 @@ test('default policy locks the project provider and never silently permits a sec
 test('detected coordinator must also match; project config alone cannot authorize cross-session use', () => {
   const policy = { configuredBackend: 'claude', coordinator: { backend: 'codex', source: 'CODEX_THREAD_ID' } };
   assert.throws(() => enforceProviderIsolation(policy, ['claude'], [], 'start'), /detected coordinator codex/);
-  assert.throws(() => enforceProviderIsolation(policy, ['codex'], [], 'start'), /configured claude/);
+  assert.throws(() => enforceProviderIsolation(policy, ['codex'], [], 'start'), /configured for claude/);
   assert.deepEqual(enforceProviderIsolation(policy, ['claude'],
     ['--allow-cross-provider', 'claude', '--approve'], 'start').explicitCrossProviderApprovals, ['claude']);
 });
@@ -162,12 +162,12 @@ test('changing configured provider after plan also blocks an old pending batch',
       /Provider isolation blocked start/);
   }));
 
-test('installed project runner also blocks an unauthorized Claude subprocess', () =>
+test('the CLI an installed project runs also blocks an unauthorized Claude subprocess', () =>
   noCoordinatorEnv(async () => {
     const dir = createRepo('codex');
     install(dir);
     const child = spawnSync(process.execPath,
-      ['scripts/agents.mjs', 'plan', 'features.json', '--backend', 'claude'],
+      [join(process.cwd(), 'bin', 'iwsdk-agent-kit.mjs'), 'batch', 'plan', 'features.json', '--backend', 'claude'],
       { cwd: dir, encoding: 'utf8', env: {
         ...process.env,
         IWSDK_AGENT_COORDINATOR: 'codex',
@@ -253,4 +253,26 @@ test('auto detects OpenCode without requiring an explicit coordinator override',
     delete process.env.OPENCODE;
     await assert.rejects(main(['start', 'provider-test', '--approve'], dir), /none was detected/);
     assert.equal(existsSync(state.features[0].worktree), false);
+  }));
+
+test('preflight stops a batch before any worktree or model call when the CLI lacks a flag the kit passes', () =>
+  noCoordinatorEnv(async () => {
+    const { missingFlags, REQUIRED_FLAGS } = await import('../src/backends.mjs');
+    assert.deepEqual(missingFlags('opencode', 'run [message]\n  --model  --agent  --format'), []);
+    assert.deepEqual(missingFlags('claude', REQUIRED_FLAGS.claude.filter(f => f !== '--agent').join(' ')), ['--agent']);
+    const dir = createRepo('claude');
+    const bin = mkdtempSync(join(tmpdir(), 'iwsdk-fake-cli-'));
+    // A future Claude CLI that renamed --agent: --version works, --help no longer lists it.
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = "--help" ]; then echo "${REQUIRED_FLAGS.claude.filter(f => f !== '--agent').join(' ')}"; else echo 9.9.9; fi\n`);
+    chmodSync(join(bin, 'claude'), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = bin + ':' + path;
+    try {
+      await main(['plan', 'features.json'], dir);
+      await assert.rejects(main(['start', 'provider-test', '--approve'], dir), /claude --help does not list --agent/);
+      const state = JSON.parse(readFileSync(statePath(dir), 'utf8'));
+      assert.equal(state.preflight.passed, false);
+      assert.equal(state.features[0].status, 'pending');
+      assert.equal(existsSync(state.features[0].worktree), false, 'nothing was created or launched');
+    } finally { process.env.PATH = path; }
   }));

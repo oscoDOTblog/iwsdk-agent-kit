@@ -1,7 +1,7 @@
 // Report which WebGL renderer the managed IWSDK browser is really using, plus a 3 s frame rate.
-// Run: ./node_modules/.bin/iwsdk browser run scripts/check-gpu-renderer.mjs (needs --allow-browser-automation).
-// "SwiftShader" in the renderer means software rendering: see
-// docs/gpu-renderer.md for the per-platform fix. Read-only; changes no game state.
+// Run through `npm run runtime -- gpu` (needs a managed browser started with --allow-browser-automation).
+// "SwiftShader" in the renderer means software rendering: see the GPU section of docs/runtime-guard.md.
+// Read-only; changes no game state.
 export default async function ({ frame }) {
   return frame.evaluate(() => new Promise(resolve => {
     const gl = document.createElement('canvas').getContext('webgl2');

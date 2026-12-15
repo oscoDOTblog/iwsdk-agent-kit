@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assertRuntimeLease, assertServerOwnership } from './runtime-guard.mjs';
+import { browserScript } from './browser-script.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 15000 }).trim();
 const round = n => Math.round(n * 100) / 100;
@@ -75,7 +76,7 @@ function sdkVersion() {
   catch { return 'unknown'; }
 }
 function sampleBrowser() {
-  const stdout=execFileSync(resolve('node_modules/.bin/iwsdk'),['browser','run','scripts/performance-sample.mjs'],
+  const stdout=execFileSync(resolve('node_modules/.bin/iwsdk'),['browser','run',browserScript('performance-sample.mjs')],
     {encoding:'utf8',timeout:90000,maxBuffer:2e6});
   const result=JSON.parse(stdout);
   if(result.ok===false) throw Error('Browser capture failed');
@@ -127,7 +128,7 @@ function options(args) {
   return out;
 }
 export async function main([action,...args]=process.argv.slice(2)) {
-  if(!action||action==='--help') { console.log('performance: capture|quest --profile NAME --scenario NAME --build dev|production [--uncontended] [--note TEXT] [--log FILE for quest] | report'); return; }
+  if(!action||action==='--help') { console.log('perf: daily|quest --profile NAME --scenario NAME --build dev|production [--uncontended] [--note TEXT] [--log FILE for quest] | report'); return; }
   if(action==='report'){ if(args.length) throw Error('report takes no options'); console.log(report(readHistory())); return; }
   if(!['capture','quest'].includes(action)) throw Error('Unknown action: '+action);
   const o=options(args);

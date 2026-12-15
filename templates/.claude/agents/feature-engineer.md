@@ -8,5 +8,5 @@ Follow AGENTS.md, AGENT_CONTEXT.md, the coordinator handoff, and scoped instruct
 Only edit owned files and commit on the assigned branch. Preserve existing
 ECS registration, interaction semantics, lifecycle behavior, and pooling where used.
 Add meaningful tests. Do not spawn workers, push, merge, deploy, rewrite history, or change global configuration.
-Prefer a fresh, dedicated headless emulator in your own worktree for independent verification; never attach to or restart another agent's or human's runtime. Follow AGENTS.md's isolated-runtime procedure (unique configured port, workspace-local state and IWSDK_RUNTIME_SCOPE=workspace). Keep the per-workspace lease for each smoke. Shared sessions and physical headsets remain coordinator-only; report permission or resource failures without bypassing them.
+For emulator work, read .claude/skills/iwsdk-runtime/SKILL.md and follow the Runtime line of your assignment: the runner has already set your workspace-scoped lease and, when the project configures one, your own dev-server port. Never attach to, restart or stop another agent's or human's runtime. Shared sessions and physical headsets remain coordinator-only; report permission or resource failures without bypassing them.
 Report test evidence and blockers. Never bypass permissions.

@@ -17,4 +17,40 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - name: Tests pass inside each coordinating CLI
+        run: |
+          CLAUDECODE=1 npm test
+          OPENCODE=1 npm test
+          CODEX_THREAD_ID=ci npm test
       - run: node bin/iwsdk-agent-kit.mjs --help
+      - name: Packed package installs and runs in a fresh project
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          git init -q && npm init -y > /dev/null
+          npm install --save-dev --no-audit --no-fund "$RUNNER_TEMP"/iwsdk-agent-kit-*.tgz
+          npx iwsdk-agent-kit init --json > init.json
+          test -f .claude/skills/iwsdk-runtime/SKILL.md && test -f .agents/skills/iwsdk-perf/SKILL.md
+          npm run agents -- mode
+          npm run runtime -- status
+          node --input-type=module -e "await import('iwsdk-agent-kit/cli-sync'); await import('iwsdk-agent-kit/smoke-suite')"
+  # Installs follow release tags (github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0), so every version that reaches main
+  # with passing tests gets its tag. Pushes that keep the same version change nothing.
+  tag:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the package version if it is new
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "$tag already exists"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+            echo "Tagged $GITHUB_SHA as $tag"
+          fi

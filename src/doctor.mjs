@@ -19,6 +19,8 @@ export function inspectProject(root = process.cwd()) {
     promptSettings: readPromptSettings(root),
     conductor: readConductorConfig(root),
     capabilities: manifest?.world?.features ?? 'unknown',
+    // Kit 0.6 and earlier copied the runner into scripts/ and added agents:* npm scripts; init migrates them.
+    legacyRunner: existsSync(join(root, '.iwsdk-agent-kit.manifest.json')) || Object.keys(pkg.scripts ?? {}).some(name => name.startsWith('agents:')),
     notes: ['IWSDK capabilities are detected, not modified', 'Unknown settings require manual verification', 'Provider isolation is strict; named backends are the fallback, while unresolved auto blocks worker execution'],
   };
 }

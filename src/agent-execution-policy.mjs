@@ -32,7 +32,7 @@ export function enforceAgentExecutionPolicy(policy, flags = [], action = 'start'
     throw new Error('Subagent workflow is disabled: blocked ' + action +
       '. Work in the current model session. The --approve and --allow-delegation flags ' +
       'cannot bypass the disabled toggle. Explicitly enable it with ' +
-      'npm run agents:subagents -- enable --approve or set ' +
+      'npm run agents -- subagents enable --approve or set ' +
       'agentExecution.subagentsEnabled=true in iwsdk-agent-kit.config.json.');
   }
   // Starting workers and AI conductor still require existing --approve gates.

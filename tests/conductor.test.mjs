@@ -212,16 +212,12 @@ test('evidence cannot be forged with missing artifacts, changed commits, or path
     status: 'passed', kind: 'test', artifact: 'missing.log', note: 'Reviewed',
   }), /1-based acceptance index/);
 });
-test('installer exposes conductor commands and copies modules without enabling conductor', () => {
+test('installer exposes conductor commands through the agents alias without enabling conductor', async () => {
   const root = project({ enabled: false });
   install(root);
-  for (const name of ['conductor.mjs', 'conductor-ai.mjs', 'conductor-config.mjs', 'evidence.mjs']) {
-    assert.ok(existsSync(join(root, 'scripts', name)));
-  }
+  assert.equal(existsSync(join(root, 'scripts')), false, 'the conductor runs from node_modules');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts['agents:conduct'], 'node scripts/agents.mjs conduct');
-  assert.equal(pkg.scripts['agents:conduct-status'], 'node scripts/agents.mjs conduct-status');
-  assert.equal(pkg.scripts['agents:evidence'], 'node scripts/agents.mjs evidence');
+  assert.equal(pkg.scripts.agents, 'iwsdk-agent-kit batch');
   assert.equal(readConductorConfig(root).enabled, false);
 });
 test('conductor prioritization never bypasses feature dependencies', () => {

@@ -1,5 +1,4 @@
 import { basename, relative, resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
 
 // Sanitize project-controlled text before displaying it on a terminal.
 export const terminalText = value => String(value ?? 'unknown').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
@@ -7,7 +6,7 @@ const title = value => terminalText(value).replace(/([a-z0-9])([A-Z])/g, '$1 $2'
   .replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase()).replace(/^./, s => s.toUpperCase());
 const names = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
 const provider = value => Object.hasOwn(names, value) ? names[value] : terminalText(value);
-const actionTypes = ['create', 'update', 'backup', 'unchanged', 'conflict'];
+const actionTypes = ['create', 'update', 'remove', 'backup', 'unchanged', 'conflict'];
 function counts(actions) {
   const out = Object.fromEntries(actionTypes.map(key => [key, 0]));
   for (const a of actions) if (Object.hasOwn(out, a.action)) out[a.action]++;
@@ -27,14 +26,7 @@ function styles(color) {
   const paint = code => value => color ? '\x1b[' + code + 'm' + value + '\x1b[0m' : value;
   return { accent: paint('1;35'), good: paint('32'), warn: paint('33'), dim: paint('2'), heading: paint('1') };
 }
-export function lockfileUsesSSH(root) {
-  try {
-    const lock = JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8'));
-    const entry = lock.packages?.['node_modules/iwsdk-agent-kit'] ?? lock.dependencies?.['iwsdk-agent-kit'];
-    return /^(?:git\+ssh:|ssh:|git@)/i.test(entry?.resolved ?? entry?.version ?? '');
-  } catch { return false; }
-}
-export function formatDoctor(info, { color = false, verbose = false, subagentsEnabled = false, sshLock = false } = {}) {
+export function formatDoctor(info, { color = false, verbose = false, subagentsEnabled = false } = {}) {
   const s = styles(color), manifest = info.manifest && typeof info.manifest === 'object' ? info.manifest : null;
   const policy = info.providerPolicy ?? {}, xr = manifest?.world?.xr;
   const lines = [s.accent('◆ IWSDK Agent Kit'), s.dim('  Project diagnostics'), '', s.heading('PROJECT')];
@@ -59,12 +51,13 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   field('Backend', policy.auto ? 'auto → ' + (policy.configuredBackend ? provider(policy.configuredBackend) : 'unresolved') : provider(policy.configuredBackend));
   field('Coordinator', policy.coordinator ? provider(policy.coordinator.backend) : 'Not detected');
   field('Provider isolation', policy.mode);
-  field('Conductor', info.conductor?.enabled ? 'Enabled (opt-in execution)' : 'Disabled');
+  field('Conductor', !info.conductor?.enabled ? 'Disabled' : info.conductor.aiPlanning || info.conductor.aiVerification
+    ? 'Enabled (AI planner/verifier experimental)' : 'Enabled (deterministic)');
   const warnings = [];
   if (policy.warning) warnings.push(terminalText(policy.warning));
   if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
     warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
-  if (sshLock) warnings.push('Kit lockfile uses SSH. CI or teammates without GitHub SSH credentials may fail npm ci; review the dependency URL and lockfile.');
+  if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
   if (!manifest) warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
   if (warnings.length) {
     lines.push('', s.heading('WARNINGS'));
@@ -83,8 +76,9 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   return lines.join('\n');
 }
 const groups = [
-  ['Runner scripts', path => path.startsWith('scripts/')],
+  ['Old runner copies', path => path.startsWith('scripts/')],
   ['Agent definitions', path => /^\.(codex|claude|opencode)\/agents\//.test(path)],
+  ['Agent skills', path => /^\.(claude|agents)\/skills\//.test(path)],
   ['Project context', path => path === 'AGENT_CONTEXT.md'],
   ['Managed instructions', path => ['AGENTS.md','CLAUDE.md'].includes(path)],
   ['Project configuration', path => path === 'iwsdk-agent-kit.config.json'],
@@ -94,7 +88,7 @@ const groups = [
 ];
 const pathFrom = (root, path) => relative(resolve(root), resolve(path)).split('\\').join('/');
 const countText = (c, dryRun) => actionTypes.filter(key => c[key]).map(key => c[key] + ' ' + ({
-  create: dryRun ? 'to create' : 'created', update: dryRun ? 'to update' : 'updated',
+  create: dryRun ? 'to create' : 'created', update: dryRun ? 'to update' : 'updated', remove: dryRun ? 'to remove' : 'removed',
   backup: dryRun ? 'planned backups' : 'backup records', unchanged: 'unchanged', conflict: 'conflicts',
 })[key]).join(' · ');
 export function formatInstall(actions, root, { color = false, verbose = false, dryRun = false } = {}) {
@@ -110,7 +104,7 @@ export function formatInstall(actions, root, { color = false, verbose = false, d
   for (const [name, items] of buckets) {
     if (!items.length) continue;
     const c = counts(items);
-    const status = c.conflict ? s.warn('!') : c.create || c.update ? (dryRun ? s.dim('→') : s.good('✓')) : s.dim('–');
+    const status = c.conflict ? s.warn('!') : c.create || c.update || c.remove ? (dryRun ? s.dim('→') : s.good('✓')) : s.dim('–');
     lines.push('  ' + status + ' ' + name.padEnd(23) + countText(c, dryRun));
   }
   if (verbose) {
@@ -130,7 +124,7 @@ export function formatInstall(actions, root, { color = false, verbose = false, d
   lines.push('');
   if (total.conflict) lines.push(s.warn(dryRun ? '! Preview contains conflicts' : '! Installation reported conflicts — inspect before using the runner'));
   else if (dryRun) lines.push(s.good('✓ Preview complete — no files written'));
-  else if (!total.create && !total.update) lines.push(s.good('✓ No updates needed'));
+  else if (!total.create && !total.update && !total.remove) lines.push(s.good('✓ No updates needed'));
   else lines.push(s.good('✓ Installation complete'));
   lines.push(s.dim('  No AI workers launched.'), s.dim('  Use --verbose for file details or --json for the complete action list.'));
   return lines.join('\n');

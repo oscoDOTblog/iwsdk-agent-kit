@@ -79,13 +79,21 @@ export function enforceProviderIsolation(policy, workerBackends, flags = [], act
     value !== policy.configuredBackend || (policy.coordinator && value !== policy.coordinator.backend));
   const approved = approvedTargets(flags);
   if (mismatches.length && (!flags.includes('--approve') || mismatches.some(value => !approved.has(value)))) {
-    const detected = policy.coordinator
-      ? `; detected coordinator ${policy.coordinator.backend} (${policy.coordinator.source})`
-      : '; coordinator not detected (project config is authoritative)';
+    // Say which check failed: a config mismatch and a session mismatch need different fixes.
+    const reasons = [];
+    const configMismatches = mismatches.filter(value => value !== policy.configuredBackend);
+    if (configMismatches.length) {
+      reasons.push(`workers would use ${configMismatches.join(', ')}, but iwsdk-agent-kit.config.json is configured for ${policy.configuredBackend}`);
+    }
+    const sessionMismatches = policy.coordinator ? mismatches.filter(value => value !== policy.coordinator.backend) : [];
+    if (sessionMismatches.length) {
+      reasons.push(`this session is ${policy.coordinator.backend} (detected coordinator ${policy.coordinator.backend} from ${policy.coordinator.source}), ` +
+        `but workers would use ${sessionMismatches.join(', ')}`);
+    }
     throw new Error(
-      `Provider isolation blocked ${action}: worker backend(s) ${mismatches.join(', ')} do not match configured ${policy.configuredBackend}${detected}. ` +
-      `To authorize a specific other provider for THIS command, add --allow-cross-provider <backend> --approve. ` +
-      `Otherwise set iwsdk-agent-kit.config.json backend to your intended CLI. No worker was launched.`
+      `Provider isolation blocked ${action}: ${reasons.join('; ')}. ` +
+      `To allow it for this command only, add --allow-cross-provider ${mismatches[0]} --approve. ` +
+      `To change the default, edit backend in iwsdk-agent-kit.config.json. No worker was launched.`
     );
   }
   return {

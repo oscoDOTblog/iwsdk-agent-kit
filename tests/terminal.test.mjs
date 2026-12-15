@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { outputOptions, formatDoctor, formatInstall, lockfileUsesSSH } from '../src/terminal.mjs';
+import { outputOptions, formatDoctor, formatInstall } from '../src/terminal.mjs';
 const bin = resolve('bin/iwsdk-agent-kit.mjs');
 const fixture = () => {
   const root = mkdtempSync(join(tmpdir(),'kit-terminal-'));
@@ -26,15 +26,16 @@ test('output options preserve JSON for captured output and disable color when re
   assert.equal(outputOptions(['--pretty'],{isTTY:false},{}).color,false);
   assert.throws(()=>outputOptions(['--json','--verbose']),/cannot be combined/);
 });
-test('doctor displays actual features, solo policy and advisory mismatch and SSH warnings',()=>{
+test('doctor displays actual features, solo policy and an advisory backend mismatch',()=>{
   const root=fixture();
   try{
     writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"codex"}');
+    // npm records GitHub dependencies as git+ssh, but fetches public repos over HTTPS: not worth a warning.
     writeFileSync(join(root,'package-lock.json'),JSON.stringify({packages:{'node_modules/iwsdk-agent-kit':{resolved:'git+ssh://git@github.com/example/kit.git#abc'}}}));
-    assert.equal(lockfileUsesSSH(root),true);
     const pretty=run(root,'doctor','--pretty');
     assert.equal(pretty.status,0,pretty.stderr);
-    for(const text of ['IWSDK Agent Kit','1.1.0','Hand tracking','Physics','Solo','Backend mismatch: Codex vs Claude Code','Kit lockfile uses SSH']) assert.ok(pretty.stdout.includes(text),text);
+    for(const text of ['IWSDK Agent Kit','1.1.0','Hand tracking','Physics','Solo','Backend mismatch: Codex vs Claude Code']) assert.ok(pretty.stdout.includes(text),text);
+    assert.doesNotMatch(pretty.stdout,/SSH/);
     assert.doesNotMatch(pretty.stdout,/\x1b\[/);
     const raw=run(root,'doctor','--json');
     assert.equal(raw.status,0,raw.stderr);
@@ -53,27 +54,32 @@ test('init pretty preview is read-only and JSON action list is preserved',()=>{
     const preview=run(root,'init','--dry-run','--pretty');
     assert.equal(preview.status,0,preview.stderr);
     assert.match(preview.stdout,/Preview complete — no files written/);
-    assert.match(preview.stdout,/Runner scripts/);
-    assert.match(preview.stdout,/22 to create/);
-    assert.ok(!preview.stdout.includes(root+'/scripts/'));
+    assert.match(preview.stdout,/Agent definitions\s+3 to create/);
+    assert.doesNotMatch(preview.stdout,/Old runner copies/);
     assert.equal(readFileSync(join(root,'package.json'),'utf8'),original);
-    assert.equal(existsSync(join(root,'scripts')),false);
+    assert.equal(existsSync(join(root,'AGENTS.md')),false);
     const raw=run(root,'init','--dry-run','--json');
     assert.equal(raw.status,0,raw.stderr);
     assert.ok(JSON.parse(raw.stdout).some(a=>a.action==='create'));
-    assert.match(run(root,'init','--dry-run','--verbose').stdout,/scripts\/agents\.mjs/);
+    assert.match(run(root,'init','--dry-run','--verbose').stdout,/\.claude\/agents\/feature-engineer\.md/);
     const applied=run(root,'init','--pretty');
     assert.equal(applied.status,0,applied.stderr);
     assert.match(applied.stdout,/Installation complete/);
-    assert.ok(existsSync(join(root,'scripts/agents.mjs')));
-    writeFileSync(join(root,'scripts/agents.mjs'),'// locally modified\n');
+    writeFileSync(join(root,'.claude/agents/feature-engineer.md'),'# locally modified\n');
+    writeFileSync(join(root,'.codex/agents/feature_engineer.toml'),'# locally modified\n');
     const conflict=run(root,'init','--pretty');
     assert.equal(conflict.status,2,conflict.stderr);
     assert.match(conflict.stdout,/CONFLICTS/);
-    assert.match(conflict.stdout,/scripts\/agents\.mjs/);
-    assert.doesNotMatch(conflict.stdout,/Installation complete/);
-    assert.equal(readFileSync(join(root,'scripts/agents.mjs'),'utf8'),'// locally modified\n');
+    assert.match(conflict.stdout,/feature-engineer\.md/);
+    assert.equal(readFileSync(join(root,'.claude/agents/feature-engineer.md'),'utf8'),'# locally modified\n');
   }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('init reports the removal of old runner copies',()=>{
+  const actions=[{path:'/tmp/p/scripts/agents.mjs',action:'backup',backup:'/tmp/p/.iwsdk-agent-kit-backups/scripts/agents.mjs.abc.bak'},
+    {path:'/tmp/p/scripts/agents.mjs',action:'remove'},{path:'/tmp/p/package.json',action:'update'}];
+  assert.match(formatInstall(actions,'/tmp/p',{dryRun:true}),/Old runner copies\s+1 to remove/);
+  assert.match(formatInstall(actions,'/tmp/p'),/1 removed/);
+  assert.match(formatInstall(actions,'/tmp/p'),/Installation complete/);
 });
 test('capability labels use sentence case and preserve acronyms',()=>{
   const info={root:'/tmp/project',manifest:{world:{xr:{features:{handTracking:true,hitTest:true}}}},capabilities:{environmentRaycast:true,sceneUnderstanding:false,spatialUI:{}},providerPolicy:{mode:'strict'}};
@@ -90,4 +96,13 @@ test('formatters sanitize project-controlled control characters and show conflic
   assert.doesNotMatch(result,/\x1b/);
   assert.match(result,/1 conflicts/);
   assert.match(result,/Preview contains conflicts/);
+});
+test('doctor points projects with 0.6 runner copies at the migration',()=>{
+  const root=fixture();
+  try{
+    writeFileSync(join(root,'package.json'),JSON.stringify({name:'old',scripts:{'agents:start':'node scripts/agents.mjs start'}}));
+    const pretty=run(root,'doctor','--pretty');
+    assert.match(pretty.stdout,/kit 0\.6 or earlier found/);
+    assert.equal(JSON.parse(run(root,'doctor','--json').stdout).legacyRunner,true);
+  }finally{rmSync(root,{recursive:true,force:true});}
 });

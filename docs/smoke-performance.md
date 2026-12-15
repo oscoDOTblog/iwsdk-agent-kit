@@ -2,10 +2,10 @@
 
 Runtime smokes drive the managed browser's emulated XR session through the IWSDK CLI. In practice most of a smoke's
 time goes to overhead rather than to the app: starting processes, fixed waits and repeated page preparation. That
-overhead also causes most flakiness. When a read lands late, short-lived state has already changed. The kit installs
-four scripts for this, plus a workflow for agents.
+overhead also causes most flakiness. When a read lands late, short-lived state has already changed. The kit provides
+four tools for this, plus a workflow for agents (the `iwsdk-runtime` skill).
 
-## 1. One CLI worker instead of a process per call (`scripts/cli-sync.mjs`)
+## 1. One CLI worker instead of a process per call (`iwsdk-agent-kit/cli-sync`)
 
 Smokes are synchronous scripts. Calling `execFileSync('./node_modules/.bin/iwsdk', ...)` for every read starts Node and
 loads the CLI bundle each time: about 190 ms for an `ecs find` on a laptop, before the command runs. `iwsdkSync` keeps one
@@ -13,7 +13,7 @@ worker thread with `@iwsdk/cli`'s `runCli` loaded and blocks on it with `Atomics
 30 ms and returns the identical JSON envelope.
 
 ```js
-import { iwsdkSync, iwsdkRun, iwsdkBatch } from './cli-sync.mjs';
+import { iwsdkSync, iwsdkRun, iwsdkBatch } from 'iwsdk-agent-kit/cli-sync';
 const reply = JSON.parse(iwsdkSync(['ecs', 'find', '--input-json', JSON.stringify({ namePattern: '^Player$' })]));
 const { status, stdout } = iwsdkRun(['xr', 'status']);           // spawnSync-shaped, never throws
 const [a, b] = iwsdkBatch([[...argsA], [...argsB]]);              // concurrent in the worker, results in order
@@ -51,11 +51,13 @@ Two more habits keep failures fast to diagnose:
 - Every failed check prints the value it saw.
 - Never edit app source while smokes run, because the dev server reloads the page in the middle of the run.
 
-## 4. Page preparation (`scripts/smoke-suite.mjs`)
+## 4. Page preparation (`iwsdk-agent-kit/smoke-suite`)
 
 List the smokes in a suite module and let `runSuite` run them:
 
 ```js
+import { isMain, runSuite } from 'iwsdk-agent-kit/smoke-suite';
+
 export const SUITE = [
   // [name, prepare scripts (browser realm, in order), [smoke script, ...args], options?]
   ['menu', ['prepare-menu.mjs'], ['smoke-menu.mjs']],
@@ -79,13 +81,13 @@ Choose a small core tier, about one smoke per pillar of the app, and run it on e
 (`npm run test:runtime -- --tier=core`). Run the full suite before a release or after wide changes. Every passing
 run records each smoke's duration in `artifacts/test-runtime-times.json`; use that data when choosing the tier.
 
-## 6. Parallel shards (`scripts/smoke-shards.mjs`)
+## 6. Parallel shards
 
-`npm run runtime:shards -- --shards=2 [--tier=...]` splits the suite into time-balanced shards and runs them at the
+`npm run runtime -- shards --shards=2 [--tier=...]` splits the suite into time-balanced shards and runs them at the
 same time. It needs a configuration block:
 
 ```json
-"verification": { "smokeShards": { "portEnv": "MY_DEV_PORT", "npmScript": "test:runtime",
+"verification": { "portEnv": "MY_DEV_PORT", "smokeShards": { "npmScript": "test:runtime",
   "suite": "scripts/test-runtime.mjs", "linkedIgnored": ["public/licensed-assets"], "firstPort": 8091 } }
 ```
 

@@ -30,11 +30,6 @@ export function compactHandoffContext(state, feature, maxChars = 3500) {
   const content = textFile(existsSync(compact) ? compact : handoffPath(state, feature));
   return boundedText(content, maxChars, 'Handoff');
 }
-export function handoffContext(state, feature) {
-  const path = handoffPath(state, feature);
-  const content = textFile(path);
-  return content.length <= LIMIT ? content : content.slice(0, LIMIT) + '\n[Handoff truncated; read the file directly.]';
-}
 export function renderHandoff(state, feature, details = {}) {
   const checklist = feature.acceptance ?? [];
   const summary = details.summary?.trim() || '(No agent summary recorded; inspect attempt logs and Git state.)';

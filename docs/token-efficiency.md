@@ -1,4 +1,4 @@
-# Token efficiency and observability (v0.4)
+# Token efficiency and observability
 
 This toolkit cannot read your subscription quota or infer actual billing.
 It can inspect **local worker logs** for token and cache fields explicitly
@@ -9,8 +9,8 @@ reported by a CLI. Missing fields are displayed as **n/a**, never zero.
 After running a feature batch:
 
 ~~~bash
-npm run agents:usage -- my-batch
-npm run agents:usage -- my-batch --json
+npm run agents -- usage my-batch
+npm run agents -- usage my-batch --json
 # or directly through the package:
 npx iwsdk-agent-kit batch usage my-batch --json
 ~~~
@@ -124,11 +124,10 @@ OpenCode --model. The kit does not implement mid-attempt model switching.
 Provider isolation remains strict: model pinning does **not** grant permission
 to use another provider.
 
-## 5. Read-only Claude cache audit
+## 5. Read-only Claude cache audit (experimental)
 
 ~~~bash
-npm run agents:cache-audit
-npm run agents:cache-audit -- --json
+npx iwsdk-agent-kit cache-audit
 npx iwsdk-agent-kit cache-audit --json
 ~~~
 
@@ -147,7 +146,7 @@ do not change them automatically for caching.
 ## 6. Optional isolated review context
 
 ~~~bash
-npm run agents:review-prompt -- my-batch my-feature
+npm run agents -- review-prompt my-batch my-feature
 ~~~
 
 After a feature completes, this generates a bounded, read-only review
@@ -163,14 +162,8 @@ provider, change provider authorization, edit source files, or replace
 the normal collection/integration review gates. It avoids mixing review
 instructions into the coding worker's conversation.
 
-## Upgrading existing projects
+## Upgrading
 
-~~~bash
-npm install --save-dev "github:oscoDOTblog/iwsdk-agent-kit#main"
-npx iwsdk-agent-kit init --dry-run
-~~~
-
-The installer backs up and overwrites its managed runner scripts. If your
-project has custom sandbox or worker logic, **do not run init blindly**.
-Review the diff and port the new modules into the customized runner, as
-with Medieval Gatekeeper. The installer preserves unmanaged agent files.
+Prompts, usage parsing and the review prompt run from the package, so an
+update reaches every project without copying files. Batches keep the model
+pins and context budgets they were planned with.

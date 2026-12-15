@@ -1,23 +1,31 @@
 # Architecture
 
-The kit has three parts: a project-aware installer, a diagnostic command, and a durable Git-worktree orchestrator.
+The kit is an npm package that a project installs as a dev dependency. Everything runs from `node_modules` through one CLI, `bin/iwsdk-agent-kit.mjs`. The project only holds files that agents read (instructions, skills, agent definitions, shared context) and its own config.
 
-- `src/install.mjs` installs agent instructions and the runner without replacing unmanaged instructions.
-- `src/doctor.mjs` reports SDK/package capabilities without changing them.
-- `src/orchestrator.mjs` plans, schedules, collects, reviews and integrates independent feature workers.
-- `src/backends.mjs` selects Codex, Claude Code or OpenCode. A strict project policy
-  allows only the configured provider by default and checks any detected active coordinator.
+| Area | Modules | Entry point |
+| --- | --- | --- |
+| Install and diagnose | `install.mjs`, `doctor.mjs`, `terminal.mjs` | `init`, `doctor` |
+| Feature batches | `orchestrator.mjs`, `backends.mjs`, `provider-policy.mjs`, `agent-execution-policy.mjs`, `prompt.mjs`, `handoff.mjs`, `review.mjs`, `usage.mjs`, `evidence.mjs` | `batch` (`npm run agents --`) |
+| Conductor Mode | `conductor.mjs`, `conductor-config.mjs`, `conductor-ai.mjs` | `batch conduct` |
+| Runtime | `runtime-guard.mjs`, `ports.mjs`, `smoke-shards.mjs`, `patch-iwsdk-gpu.mjs`, `browser-script.mjs`, plus `check-gpu-renderer.mjs` (runs in the browser) | `runtime` (`npm run runtime --`) |
+| Performance | `performance.mjs`, plus `performance-sample.mjs` (runs in the browser) | `perf` (`npm run perf --`) |
+| Smoke libraries | `cli-sync.mjs` (+ worker), `smoke-suite.mjs` | package exports for the project's own smokes |
+| Experimental | `cache-audit.mjs` | `cache-audit` |
 
-Batch state and logs live under Git's common directory. Feature branches and worktrees are isolated. Independent emulators may run in dedicated worktrees with distinct configured ports and workspace-scoped leases; shared XR/browser and physical headset sessions must still be serialized. Integration requires review evidence and existing project validation scripts. Publication requires an explicit approval and opens a PR rather than merging it.
+## Feature batches
 
-The toolkit does not prescribe a particular IWSDK Create preset or gameplay architecture. Inspect installed SDK types and project configuration before using unfamiliar APIs.
+`plan` validates a batch file, orders features by dependencies and shared ownership, and pins the provider and model choices. `start` creates a branch and worktree for each ready feature and launches a detached worker. The worker runs `npm ci` and then the chosen CLI with a fixed allowlist. It must leave clean, committed changes and a summary, and it writes a receipt. If the coordinator exits, the next command reconciles those receipts instead of launching workers again.
 
-Shared context is stored in project AGENT_CONTEXT.md. The coordinator creates per-feature checkpoint snapshots under Git's common directory, and can explicitly reassign a stopped feature to a different CLI after reviewing partial work. It never automatically retries on a quota error.
+`collect` checks that every feature changed only the paths it owns. `integrate` merges the features into an integration worktree after a recorded review, then runs `npm ci` and whichever of the project's `typecheck`, `test`, `generator:report` and `build` scripts exist. `publish` pushes the integration branch and opens a PR, once runtime evidence is recorded for features that need it. It never merges.
 
-The provider-isolation guard in `src/provider-policy.mjs` validates the effective backend at plan, start, retry and handoff. Start checks are mandatory even for legacy batches. Cross-provider overrides must name the target backend and be supplied again for every start. The kit cannot block direct CLI calls outside its runner.
+Batch state, logs, checkpoints and the acceptance ledger live under Git's common directory, so every worktree sees them. Worktrees live next to the repository, under `.iwsdk-agent-worktrees/`.
 
-## Token efficiency (v0.4)
+Provider isolation (`provider-policy.mjs`) is checked at plan, start, retry and handoff. See [providers and handoffs](providers-and-handoffs.md). Worker prompts (`prompt.mjs`) put the role, rules and project context first and the per-feature details last, so the start of the prompt can be cached. See [token efficiency](token-efficiency.md).
 
-The worker prompt is assembled by `src/prompt.mjs` with a stable role/project prefix and dynamic feature/checkpoint details at the end. `src/handoff.mjs` preserves the full checkpoint and writes a separate bounded `.compact.md` prompt summary. The configured context budgets are character caps, not model-token budgets. Optional model pins are snapshotted at planning and passed to supported CLI invocations; provider isolation still applies.
+## Runtime
 
-`src/usage.mjs` reads local worker logs and reports only metrics explicitly emitted by each CLI. `src/cache-audit.mjs` scans known Claude configuration locations read-only, and `src/review.mjs` exports a separate review prompt without starting a provider. See [token efficiency](token-efficiency.md).
+The guard gives one process at a time a lease on an emulator: shared for the human's session and headsets, or per worktree with `IWSDK_RUNTIME_SCOPE=workspace`. The runner gives each worker a workspace lease and, when the project sets `verification.portEnv`, its own dev-server port. Browser-side scripts run through `iwsdk browser run`, which only accepts files inside the project. They are passed from the project's `node_modules`, or staged into `node_modules/.cache` when the kit is installed elsewhere. See [runtime guard](runtime-guard.md).
+
+## What the kit does not decide
+
+It does not prescribe an IWSDK preset or a gameplay architecture, and it never turns IWSDK features on or off. `doctor` reports what the project declares, and unknown settings stay unknown. Agents should inspect the installed SDK types and the project config before using unfamiliar APIs.

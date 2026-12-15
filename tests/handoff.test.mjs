@@ -38,23 +38,24 @@ test('installer adds shared context and supported roles while preserving local e
   assert.ok(existsSync(join(dir, '.codex/agents/feature_engineer.toml')));
   assert.ok(existsSync(join(dir, '.claude/agents/feature-engineer.md')));
   assert.ok(!existsSync(join(dir, '.agents/agents/feature-engineer.md')));
-  assert.ok(existsSync(join(dir, 'scripts/handoff.mjs')));
-  assert.ok(existsSync(join(dir, 'scripts/provider-policy.mjs')));
+  assert.equal(existsSync(join(dir, 'scripts')), false);
   assert.match(readFileSync(join(dir, 'AGENT_CONTEXT.md'), 'utf8'), /Shared Agent Context/);
   assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /My own rules/);
   assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /AGENT_CONTEXT.md/);
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts['agents:handoff'], 'node scripts/agents.mjs handoff');
-  writeFileSync(join(dir, 'scripts/agents.mjs'), '// user modification\n');
+  assert.equal(pkg.scripts.agents, 'iwsdk-agent-kit batch');
+  writeFileSync(join(dir, '.codex/agents/feature_engineer.toml'), '# user modification\n');
   writeFileSync(join(dir, 'AGENT_CONTEXT.md'), '# My own context\n');
-  const result = install(dir);
-  assert.ok(result.some(x => x.action === 'conflict' && x.path.endsWith('scripts/agents.mjs')));
-  assert.equal(readFileSync(join(dir, 'scripts/agents.mjs'), 'utf8'), '// user modification\n');
-  assert.equal(readFileSync(join(dir, 'AGENT_CONTEXT.md'), 'utf8'), '# My own context\n');
-  const forced = install(dir, { forceManaged: true });
-  assert.ok(forced.some(x => x.action === 'conflict' && x.path.endsWith('AGENT_CONTEXT.md')));
-  assert.ok(forced.some(x => x.action === 'backup' && x.path.endsWith('scripts/agents.mjs')));
-  assert.notEqual(readFileSync(join(dir, 'scripts/agents.mjs'), 'utf8'), '// user modification\n');
+  writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(dir, 'AGENTS.md'), 'utf8') + '\nMore rules\n');
+  for (const options of [{}, { forceManaged: true }]) {
+    const result = install(dir, options);
+    assert.ok(result.some(x => x.action === 'conflict' && x.path.endsWith('feature_engineer.toml')));
+    assert.ok(result.some(x => x.action === 'unchanged' && x.path.endsWith('AGENT_CONTEXT.md')), 'project-owned, not a conflict');
+    assert.equal(readFileSync(join(dir, '.codex/agents/feature_engineer.toml'), 'utf8'), '# user modification\n');
+    assert.equal(readFileSync(join(dir, 'AGENT_CONTEXT.md'), 'utf8'), '# My own context\n');
+  }
+  writeFileSync(join(dir, 'AGENTS.md'), readFileSync(join(dir, 'AGENTS.md'), 'utf8').replace(/(iwsdk-agent-kit:start -->\n)/, '$1edited\n'));
+  assert.ok(install(dir).some(x => x.action === 'backup' && x.path.endsWith('AGENTS.md')), 'managed section edits are backed up');
   assert.ok(existsSync(join(dir, '.iwsdk-agent-kit-backups')));
   assert.match(readFileSync(join(dir, '.gitignore'), 'utf8'), /iwsdk-agent-kit-backups/);
 });

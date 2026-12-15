@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, rmSync,
 import { resolve, join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { backendName, backendRole, workerInvocation, parseWorkerResult, preflightFor, workerEnvironment } from './backends.mjs';
+import { backendName, backendRole, workerInvocation, parseWorkerResult, preflightFor, workerEnvironment, missingFlags } from './backends.mjs';
 import { sharedContext, compactHandoffContext, writeHandoff, classifyFailure } from './handoff.mjs';
 import { buildWorkerPrompt, readPromptSettings } from './prompt.mjs';
 import { readBatchUsage, formatUsageReport } from './usage.mjs';
@@ -13,6 +13,7 @@ import { writeReviewPrompt } from './review.mjs';
 import { readProviderPolicy, enforceProviderIsolation } from './provider-policy.mjs';
 import { recordEvidence, inspectEvidence } from './evidence.mjs';
 import { readAgentExecutionPolicy, enforceAgentExecutionPolicy } from './agent-execution-policy.mjs';
+import { freePort, portEnvFrom } from './ports.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const fail = message => { throw new Error(message); };
@@ -135,8 +136,18 @@ export function ready(state) {
   }
   return candidates;
 }
-export function workerArgs(f, common) {
-  return ['exec', '--strict-config', '--sandbox', 'workspace-write', '-c', 'approval_policy="never"', '-c', 'agents.enabled=false', '--add-dir', common, '--cd', f.worktree, '--json', '--output-last-message', join(f.attemptDirectory, 'summary.md'), '-'];
+/**
+ * The runtime a worker may use: always its own workspace-scoped lease, plus its own dev-server port when the project
+ * config names the env var its Vite config reads (verification.portEnv). Without that, two workers' dev servers would
+ * collide on the configured port, so the worker is told to leave runtime checks to the coordinator.
+ */
+export async function workerRuntime(repo, state) {
+  const path = join(repo, 'iwsdk-agent-kit.config.json');
+  const config = existsSync(path) ? json(path) : {};
+  const portEnv = portEnvFrom(config);
+  if (!portEnv) return { scope: 'workspace', portEnv: null, port: null };
+  const taken = new Set(state.features.filter(x => x.status === 'running' && x.runtime?.port).map(x => x.runtime.port));
+  return { scope: 'workspace', portEnv, port: await freePort(config.verification?.workerFirstPort ?? 8101, taken) };
 }
 function prompt(state, f) {
   const backend = backendName(f.backend ?? state.backend);
@@ -172,7 +183,7 @@ async function worker(specPath) {
     const model = (state.promptSettings ?? readPromptSettings(state.repo)).workerModels[backend] ?? null;
     const invocation = workerInvocation(backend, f, common, prompt(state, f), { model });
     const code = await new Promise((resolveCode, reject) => {
-      const child = spawn(invocation.command, invocation.args, { cwd: f.worktree, stdio: ['pipe', log, log], env: { ...workerEnvironment(backend), AGENT_WORKER_SPEC: specPath } });
+      const child = spawn(invocation.command, invocation.args, { cwd: f.worktree, stdio: ['pipe', log, log], env: { ...workerEnvironment(backend, process.env, f.runtime), AGENT_WORKER_SPEC: specPath } });
       atomic(join(f.attemptDirectory, 'child.json'), { pid: child.pid });
       child.on('error', reject); child.on('close', resolveCode);
       child.stdin.on('error', () => {}); child.stdin.end(invocation.stdin ?? '');
@@ -219,7 +230,11 @@ async function start(ctx, state, flags, options = {}) {
   try {
     const backends = [...new Set(state.features.filter(f => f.status === 'pending').map(f => backendName(f.backend ?? state.backend)))];
     for (const backend of backends) for (const check of preflightFor(backend)) {
-      run(check.command, check.args, state.workflowSource, { env: workerEnvironment(backend) });
+      const r = spawnSync(check.command, check.args, { cwd: state.workflowSource, encoding: 'utf8', env: workerEnvironment(backend) });
+      if (r.error || r.status !== 0) fail(`${check.command} ${check.args.join(' ')}: ${r.error?.message ?? r.stderr ?? r.status}`);
+      // Some CLIs print help on stderr.
+      const missing = check.flags ? missingFlags(backend, (r.stdout ?? '') + (r.stderr ?? '')) : [];
+      if (missing.length) fail(`${backend} ${check.args.join(' ')} does not list ${missing.join(', ')}; this CLI version needs an adapter update`);
     }
     state.preflight = { passed: true, checkedAt: new Date().toISOString() };
   } catch (e) {
@@ -244,6 +259,7 @@ async function start(ctx, state, flags, options = {}) {
       try {
         createFeature(state, f);
         f.attempt = (f.attempt ?? 0) + 1;
+        f.runtime = await workerRuntime(ctx.repo, state);
         f.attemptDirectory = join(state.directory, f.id, String(f.attempt));
         mkdirSync(f.attemptDirectory, { recursive: true });
         const specPath = join(f.attemptDirectory, 'spec.json');
@@ -373,7 +389,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
     const ctx = context(cwd);
     const path = join(ctx.repo, 'iwsdk-agent-kit.config.json');
     if (command === 'subagents') {
-      if (!['enable', 'disable'].includes(id)) fail('Use: agents:subagents -- enable --approve | disable');
+      if (!['enable', 'disable'].includes(id)) fail('Use: npm run agents -- subagents enable --approve | subagents disable');
       if (id === 'enable' && (flags.length !== 1 || flags[0] !== '--approve')) fail('Enabling additional model agents requires explicit --approve');
       if (id === 'disable' && flags.length) fail('Disable does not accept flags');
       const config = existsSync(path) ? json(path) : {};
@@ -500,7 +516,7 @@ export async function main(args = process.argv.slice(2), cwd = process.cwd(), op
         }
         f.status = 'pending'; delete f.error; break;
       }
-      default: fail('Commands: mode | subagents enable --approve | subagents disable | plan FILE | start/conduct/conduct-status/status/usage/evidence/collect/integrate/publish/cleanup ID | evidence ID FEATURE CRITERION --status passed --kind test --artifact FILE --note TEXT --approve | review-prompt ID FEATURE | checkpoint ID [FEATURE] | handoff/retry ID FEATURE --approve. Cross-provider: --allow-cross-provider BACKEND --approve.');
+      default: fail('Unknown batch command: ' + command + '. Run iwsdk-agent-kit --help for the list.');
     }
   });
 }
