@@ -48,7 +48,7 @@ If resources or permissions prevent isolation, report the blocker and ask for co
 
 ## Smokes that hold the lease
 
-Run smokes through `npm run runtime -- smoke ...`. A smoke can check that it really holds the lease before preparing the page or sending input, and keep it through navigation, input and evidence collection:
+Run smokes through `npm run runtime -- smoke ...`. Keep them in `scripts/`: `smoke` launches whatever command it is given, so Claude and OpenCode workers may only run `smoke node scripts/...`. A smoke can check that it really holds the lease before preparing the page or sending input, and keep it through navigation, input and evidence collection:
 
 ```js
 import { assertRuntimeLease } from 'iwsdk-agent-kit/runtime-guard';
@@ -68,7 +68,7 @@ If another process holds the runtime, check `npm run runtime -- status`. Never s
 
 ## GPU
 
-`npm run runtime -- gpu` reports the WebGL renderer and a 3-second frame rate in the managed browser. It does not measure game-specific FPS or GPU allocation. Hardware-required mode, which `smoke` uses, rejects SwiftShader, llvmpipe and other software renderers.
+`npm run runtime -- gpu` reports the WebGL renderer and a 3-second frame rate in the managed browser. It does not measure game-specific FPS or GPU allocation. Like `smoke`, it exits 1 on SwiftShader, llvmpipe and other software renderers, and the error includes the renderer it found.
 
 On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`, which falls back to SwiftShader at about 1 fps. `npm run runtime -- patch-gpu` switches the plugin's Linux default to `gl-egl`, which works headed and headless. It changes the file only when it finds exactly one copy of the known line (checked on 1.1.0-rc.2 through 1.3.0-rc.0). `IWSDK_GPU=gpu` keeps the original. The patch is not a postinstall hook, so run it again after reinstalling dependencies. `runtime shards` applies it in each shard worktree.
 

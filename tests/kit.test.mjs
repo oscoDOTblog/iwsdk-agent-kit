@@ -122,7 +122,12 @@ test('workers get a workspace-scoped runtime, and their own port only when the p
 test('Claude workers may run their own runtime commands but nothing broader', () => {
   const args = workerInvocation('claude', { worktree: '/tmp/w', attemptDirectory: '/tmp/a' }, '/tmp/git', 'Task').args;
   const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--disallowedTools'));
-  for (const rule of ['Bash(npm run runtime -- dev *)', 'Bash(npm run runtime -- smoke *)']) assert.ok(allowed.includes(rule), rule);
+  for (const rule of ['Bash(npm run runtime -- dev *)', 'Bash(npm run runtime -- smoke node scripts/*)']) assert.ok(allowed.includes(rule), rule);
+  // smoke launches any command, so a bare wildcard would allow `smoke git push`.
+  assert.ok(!allowed.includes('Bash(npm run runtime -- smoke *)'));
+  const role = readFileSync(new URL('../templates/.opencode/agents/feature-engineer.md', import.meta.url), 'utf8');
+  assert.match(role, /"npm run runtime -- smoke node scripts\/\*": allow/);
+  assert.doesNotMatch(role, /runtime -- smoke \*"/);
   assert.ok(!allowed.some(rule => /recover|perf|Bash\(npm run \*\)/.test(rule)));
 });
 

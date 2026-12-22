@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +53,45 @@ test('runtime shorthands reach the guard with the same defaults the old npm scri
     assert.match(daily.stderr, /No guarded IWSDK dev server/);
     assert.match(p.run('runtime', 'patch-gpu').stdout, /not installed; skipped/);
   } finally { rmSync(p.root, { recursive: true, force: true }); }
+});
+
+test('runtime gpu fails on software rendering without extra flags', () => {
+  const p = project();
+  try {
+    assert.equal(p.run('runtime', 'dev', 'up').status, 0);
+    const report = info => writeFileSync(join(p.root, 'node_modules', '.bin', 'iwsdk'),
+      `#!/usr/bin/env node\nconsole.log(${JSON.stringify(JSON.stringify({ ok: true, data: { result: info } }))});\n`);
+    report({ renderer: 'ANGLE (SwiftShader)', software: true, fps: 1 });
+    for (const flags of [[], ['--require-hardware']]) {
+      const gpu = p.run('runtime', 'gpu', ...flags);
+      assert.equal(gpu.status, 1);
+      assert.match(gpu.stderr, /software renderer detected.*SwiftShader/);
+    }
+    report({ renderer: 'ANGLE (Apple M4)', software: false, fps: 60 });
+    const hardware = p.run('runtime', 'gpu');
+    assert.equal(hardware.status, 0, hardware.stderr);
+    assert.equal(JSON.parse(hardware.stdout).fps, 60);
+  } finally { rmSync(p.root, { recursive: true, force: true }); }
+});
+
+test('--target is the kit option only before a wrapped command', () => {
+  const p = project();
+  const other = project();
+  const print = [process.execPath, '-e', 'console.log(JSON.stringify([process.cwd(), ...process.argv.slice(1)]))', 'x'];
+  const last = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout.trim().split('\n').at(-1)); };
+  try {
+    const home = realpathSync(p.root), away = realpathSync(other.root);
+    assert.deepEqual(last(p.run('runtime', 'run', '--', ...print, '--target', 'sub')), [home, 'x', '--target', 'sub']);
+    assert.deepEqual(last(p.run('runtime', 'run', '--target', other.root, '--', ...print)), [away, 'x']);
+    // smoke has no separator: everything after it is the command, apart from a --target right behind it.
+    for (const q of [p, other]) {
+      assert.equal(p.run('runtime', 'dev', 'up', '--target', q.root).status, 0);
+      writeFileSync(join(q.root, 'node_modules', '.bin', 'iwsdk'),
+        `#!/usr/bin/env node\nconsole.log('{"ok":true,"data":{"renderer":"Apple M4","fps":60}}');\n`);
+    }
+    assert.deepEqual(last(p.run('runtime', 'smoke', ...print, '--target', 'sub')), [home, 'x', '--target', 'sub']);
+    assert.deepEqual(last(p.run('runtime', 'smoke', '--target', other.root, ...print)), [away, 'x']);
+  } finally { for (const q of [p, other]) rmSync(q.root, { recursive: true, force: true }); }
 });
 
 test('browser-realm scripts are passed to IWSDK as paths inside the project', () => {

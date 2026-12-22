@@ -41,7 +41,7 @@ On a terminal, the default is a compact, colored report. Captured (non-TTY) outp
 
 `--json` cannot be combined with `--pretty` or `--verbose`. `doctor` summarizes the project, its declared IWSDK version, XR capabilities, the coordinator and the agent policy. It does not run typecheck, tests, `npm audit` or runtime smokes, so a clean diagnosis is not a passing runtime test.
 
-Exit codes: 0 for success (doctor warnings are advisory), 1 for errors, 2 for installer conflicts. Read the conflicts and the diff, and never treat exit code 2 as a complete upgrade.
+Exit codes: 0 for success (doctor warnings are advisory, and are listed under `warnings` in the JSON report), 1 for errors, 2 for installer conflicts. Read the conflicts and the diff, and never treat exit code 2 as a complete upgrade.
 
 ## Upgrading from 0.6
 

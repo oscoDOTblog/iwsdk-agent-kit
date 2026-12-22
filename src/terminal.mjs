@@ -26,6 +26,16 @@ function styles(color) {
   const paint = code => value => color ? '\x1b[' + code + 'm' + value + '\x1b[0m' : value;
   return { accent: paint('1;35'), good: paint('32'), warn: paint('33'), dim: paint('2'), heading: paint('1') };
 }
+/** What `doctor` warns about, for both the readable report and the JSON one. */
+export function doctorWarnings(info) {
+  const policy = info.providerPolicy ?? {}, warnings = [];
+  if (policy.warning) warnings.push(terminalText(policy.warning));
+  if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
+    warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
+  if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
+  if (!info.manifest || typeof info.manifest !== 'object') warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
+  return warnings;
+}
 export function formatDoctor(info, { color = false, verbose = false, subagentsEnabled = false } = {}) {
   const s = styles(color), manifest = info.manifest && typeof info.manifest === 'object' ? info.manifest : null;
   const policy = info.providerPolicy ?? {}, xr = manifest?.world?.xr;
@@ -53,12 +63,7 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   field('Provider isolation', policy.mode);
   field('Conductor', !info.conductor?.enabled ? 'Disabled' : info.conductor.aiPlanning || info.conductor.aiVerification
     ? 'Enabled (AI planner/verifier experimental)' : 'Enabled (deterministic)');
-  const warnings = [];
-  if (policy.warning) warnings.push(terminalText(policy.warning));
-  if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
-    warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
-  if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
-  if (!manifest) warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
+  const warnings = doctorWarnings(info);
   if (warnings.length) {
     lines.push('', s.heading('WARNINGS'));
     for (const warning of warnings) lines.push('  ' + s.warn('!') + ' ' + warning);

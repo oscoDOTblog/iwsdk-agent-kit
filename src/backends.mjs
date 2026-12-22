@@ -22,7 +22,8 @@ const CLAUDE_TOOLS = [
   'Bash(rg *)', 'Bash(ls *)',
   // The worker's own workspace-scoped emulator (the runner sets the scope and, if configured, its port).
   'Bash(npm run runtime -- status)', 'Bash(npm run runtime -- dev *)', 'Bash(npm run runtime -- gpu)',
-  'Bash(npm run runtime -- smoke *)',
+  // `smoke` runs any command it is given, so allow only the project's own scripts, never `smoke git push`.
+  'Bash(npm run runtime -- smoke node scripts/*)',
 ];
 export function workerInvocation(value, feature, common, prompt, options = {}) {
   const backend = backendName(value);
