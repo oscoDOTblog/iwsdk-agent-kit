@@ -40,11 +40,14 @@ test('doctor displays actual features, solo policy and an advisory backend misma
     const raw=run(root,'doctor','--json');
     assert.equal(raw.status,0,raw.stderr);
     assert.equal(JSON.parse(raw.stdout).providerPolicy.configuredBackend,'codex');
+    assert.equal(JSON.parse(raw.stdout).warnings.length,1);
+    assert.match(JSON.parse(raw.stdout).warnings[0],/^Backend mismatch: Codex vs Claude Code/);
     assert.deepEqual(JSON.parse(run(root,'doctor').stdout),JSON.parse(raw.stdout));
     assert.match(run(root,'doctor','--verbose').stdout,/DETAILS/);
     writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"auto","agentExecution":{"subagentsEnabled":true}}');
     assert.match(run(root,'doctor','--pretty').stdout,/Delegation enabled/);
     assert.match(run(root,'doctor','--pretty').stdout,/auto → Claude Code/);
+    assert.deepEqual(JSON.parse(run(root,'doctor').stdout).warnings,[]);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('init pretty preview is read-only and JSON action list is preserved',()=>{

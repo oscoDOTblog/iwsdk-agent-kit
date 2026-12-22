@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.2
+
+Fixes found by upgrading a project from 0.6.
+
+### Changed
+
+- **Workers may only smoke the project's own scripts.** The Claude and OpenCode worker allowlists had `npm run runtime -- smoke *`, and `smoke` launches any command, so `smoke git push` got around the default deny. They now allow `smoke node scripts/*`. Move smokes that workers run into `scripts/`. `init` updates an unedited OpenCode agent definition; if you edited yours, narrow the rule yourself.
+
+### Fixed
+
+- `runtime -- gpu` exits 1 on a software renderer, as its docs and the `iwsdk-runtime` skill say. 0.7.0 dropped the `--require-hardware` that the old `runtime:gpu` script passed. The flag is still accepted.
+- `doctor` JSON, the default when output is captured, has a `warnings` list. The backend mismatch and other warnings only showed in the readable report.
+- `--target` inside a command that `runtime smoke` or `runtime run --` launches is left to that command. The kit removed it and changed directory.
+- A runtime lease taken from OpenCode is labeled `opencode` instead of `unknown`.
+
 ## 0.7.1
 
 Fixes found by running feature workers in linked worktrees under each coding CLI.

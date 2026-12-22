@@ -37,6 +37,25 @@ test('one process owns the browser/XR lock and a second process cannot interrupt
     assert.equal(runtimeStatus().locked, false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+test('the lease names the coordinating CLI, and odd markers never block it', async () => {
+  const root = isolated();
+  const names = ['CLAUDECODE', 'OPENCODE_SESSION_ID', 'IWSDK_AGENT_COORDINATOR'];
+  try {
+    for (const [env, expected] of [
+      [{}, 'unknown'], [{ OPENCODE_SESSION_ID: 'ses_1' }, 'opencode'], [{ CLAUDECODE: '1' }, 'claude'],
+      [{ CLAUDECODE: '1', OPENCODE_SESSION_ID: 'ses_1' }, 'unknown'], [{ IWSDK_AGENT_COORDINATOR: 'other' }, 'other'],
+    ]) {
+      for (const name of names) delete process.env[name];
+      Object.assign(process.env, env);
+      const held = await acquireRuntime();
+      assert.equal(held.owner.harness, expected);
+      held.release();
+    }
+  } finally {
+    for (const name of names) delete process.env[name];
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 test('bounded waiting works across separate processes, and never starts overlapping commands', async () => {
   const root = isolated();
   try {

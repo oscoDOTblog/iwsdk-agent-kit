@@ -20,7 +20,7 @@ permission:
     "npm run runtime -- status": allow
     "npm run runtime -- dev *": allow
     "npm run runtime -- gpu": allow
-    "npm run runtime -- smoke *": allow
+    "npm run runtime -- smoke node scripts/*": allow
     "rg *": allow
     "ls *": allow
 ---

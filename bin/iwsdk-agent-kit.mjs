@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { install } from '../src/install.mjs';
 import { inspectProject } from '../src/doctor.mjs';
 import { readAgentExecutionPolicy } from '../src/agent-execution-policy.mjs';
-import { outputOptions, formatDoctor, formatInstall, terminalText } from '../src/terminal.mjs';
+import { outputOptions, doctorWarnings, formatDoctor, formatInstall, terminalText } from '../src/terminal.mjs';
 
 export const HELP = `iwsdk-agent-kit <command>
 
@@ -26,7 +26,7 @@ Feature batches: batch <command>, or npm run agents -- <command>
   Another provider for one command: --allow-cross-provider BACKEND --approve
 
 Runtime: runtime <command>, or npm run runtime -- <command>
-  status | recover --approve | gpu [--require-hardware] | patch-gpu
+  status | recover --approve | gpu | patch-gpu
   dev up|down|restart|status
   smoke COMMAND...      guarded, needs this worktree's server and a hardware GPU
   run [--require-server] [--gpu-check] [--require-hardware] [--wait-ms N] -- COMMAND...
@@ -39,15 +39,31 @@ Performance: perf <command>, or npm run perf -- <command>
 
 Other
   cache-audit [--json]  experimental
-  --target DIR          run the command for another project folder`;
+  --target DIR          run the command for another project folder (before a command that smoke or run wraps)`;
 
 const bin = fileURLToPath(import.meta.url);
 /** Guarded flags for each `runtime` shorthand; everything else goes to the runtime guard unchanged. */
 const SMOKE = ['run', '--require-server', '--gpu-check', '--require-hardware', '--'];
 
+/**
+ * Index of the kit's own --target. Anything after `runtime smoke` or a `--` separator is a command the kit only
+ * launches, so a --target in there belongs to that command.
+ */
+function targetIndex(command, args) {
+  const index = args.indexOf('--target');
+  if (index < 0) return -1;
+  const separator = args.indexOf('--');
+  if (separator >= 0 && separator < index) return -1;
+  if (command === 'runtime') {
+    const smoke = args.indexOf('smoke');
+    if (smoke >= 0 && index > smoke + 1) return -1;
+  }
+  return index;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const [command, ...args] = argv;
-  const index = args.indexOf('--target');
+  const index = targetIndex(command, args);
   const target = index < 0 ? process.cwd() : resolve(args[index + 1]);
   const flags = index < 0 ? args : args.filter((_, i) => i !== index && i !== index + 1);
   if (command === 'init') {
@@ -60,7 +76,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (command === 'doctor') {
     const options = outputOptions(flags);
     const info = inspectProject(target);
-    console.log(options.json ? JSON.stringify(info, null, 2) : formatDoctor(info, {
+    console.log(options.json ? JSON.stringify({ ...info, warnings: doctorWarnings(info) }, null, 2) : formatDoctor(info, {
       ...options, subagentsEnabled: readAgentExecutionPolicy(target).subagentsEnabled,
     }));
     return 0;

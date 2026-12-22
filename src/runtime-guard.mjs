@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { browserScript } from './browser-script.mjs';
+import { detectCoordinator } from './provider-policy.mjs';
 
 export function runtimeScope() {
   const scope = process.env.IWSDK_RUNTIME_SCOPE || 'shared';
@@ -56,6 +57,11 @@ export function assertRuntimeLease() {
   }
   return status.owner;
 }
+/** Label for the lease record only: conflicting or unsupported markers must not stop someone taking the lease. */
+function harnessName() {
+  try { return detectCoordinator()?.backend ?? 'unknown'; }
+  catch { return process.env.IWSDK_AGENT_COORDINATOR || 'unknown'; }
+}
 export async function acquireRuntime({ operation = 'runtime', waitMs = 0 } = {}) {
   if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 600000)
     throw new Error('--wait-ms must be 0..600000');
@@ -68,8 +74,7 @@ export async function acquireRuntime({ operation = 'runtime', waitMs = 0 } = {})
         mkdirSync(lockPath(), { mode: 0o700 });
         const owner = { version: 1, token, pid: process.pid, worktree: worktree(),
           operation, startedAt: new Date().toISOString(),
-          harness: process.env.IWSDK_AGENT_COORDINATOR ||
-            (process.env.CLAUDECODE ? 'claude' : process.env.CODEX_THREAD_ID ? 'codex' : 'unknown') };
+          harness: harnessName() };
         const tmp = join(lockPath(), token + '.tmp');
         writeFileSync(tmp, JSON.stringify(owner) + '\n', { flag: 'wx' });
         renameSync(tmp, join(lockPath(), 'owner.json'));
@@ -169,7 +174,7 @@ export function inspectGpu({ requireHardware = false } = {}) {
   const report = { renderer: info.renderer, fps: info.fps,
     software: info.software === true || /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i.test(info.renderer) };
   if (requireHardware && report.software)
-    throw new Error('SwiftShader or other software renderer detected; refusing hardware-required smoke: ' + JSON.stringify(report));
+    throw new Error('SwiftShader or other software renderer detected; a hardware GPU is required: ' + JSON.stringify(report));
   return report;
 }
 function recordServer(action) {
@@ -183,7 +188,7 @@ function recordServer(action) {
 export async function main(argv = process.argv.slice(2)) {
   const [action, ...original] = argv;
   if (!action || ['help', '--help'].includes(action)) {
-    console.log('runtime: status | recover --approve | dev up|restart|down|status [flags] | gpu [--require-hardware] | smoke COMMAND | run [--require-server] [--gpu-check] [--require-hardware] [--wait-ms N] -- COMMAND | shards | patch-gpu');
+    console.log('runtime: status | recover --approve | dev up|restart|down|status [flags] | gpu | smoke COMMAND | run [--require-server] [--gpu-check] [--require-hardware] [--wait-ms N] -- COMMAND | shards | patch-gpu');
     return 0;
   }
   if (action === 'status') { console.log(JSON.stringify(runtimeStatus(), null, 2)); return 0; }
@@ -203,9 +208,9 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     if (action === 'gpu') {
       assertServerOwnership(true);
-      const requireHardware = flag(args, '--require-hardware');
+      flag(args, '--require-hardware'); // always on here; still accepted from 0.6 and 0.7 callers
       if (args.length) throw new Error('Unsupported GPU options: ' + args.join(' '));
-      console.log(JSON.stringify(inspectGpu({ requireHardware }), null, 2));
+      console.log(JSON.stringify(inspectGpu({ requireHardware: true }), null, 2));
       return 0;
     }
     if (action === 'dev') {
