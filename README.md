@@ -2,7 +2,7 @@
 
 A workflow for coding agents in [Meta IWSDK](https://iwsdk.dev) projects. One agent works on its own by default. When you enable it, the kit runs **Codex**, **Claude Code** or **OpenCode** workers in isolated Git worktrees, with review and integration gates, a guard so agents never collide on the emulator, and daily frame-rate tracking.
 
-> **Experimental, v0.7.0.** Installed from GitHub release tags (not the npm registry). Tests use mock CLIs. Preflight checks each CLI's flags against the installed version (Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6 pass), but runs with logged-in workers and on a Quest headset have not been verified.
+> **Experimental.** Installed from [GitHub release tags](https://github.com/oscoDOTblog/iwsdk-agent-kit/tags), not the npm registry; see the [changelog](CHANGELOG.md) for the latest version. Tests use mock CLIs. Preflight checks each CLI's flags against the installed version (Claude Code 2.1.347, Codex 0.177.4 and OpenCode 1.19.6 pass), but runs with logged-in workers and on a Quest headset have not been verified.
 
 ## Quick start
 
