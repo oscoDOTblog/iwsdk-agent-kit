@@ -4,14 +4,14 @@ The kit is an npm package that a project installs as a dev dependency. Everythin
 
 | Area | Modules | Entry point |
 | --- | --- | --- |
-| Install and diagnose | `install.mjs`, `doctor.mjs`, `terminal.mjs`, `harness.mjs`, `retired.mjs` | `init`, `doctor` |
+| Install and diagnose | `install.mjs`, `doctor.mjs`, `terminal.mjs`, `harness.mjs`, `antigravity.mjs`, `retired.mjs` | `init`, `doctor` |
 | Runtime | `runtime-guard.mjs`, `ports.mjs`, `smoke-shards.mjs`, `patch-iwsdk-gpu.mjs`, `browser-script.mjs`, plus `check-gpu-renderer.mjs` (runs in the browser) | `runtime` (`npm run runtime --`) |
 | Performance | `performance.mjs`, plus `performance-sample.mjs` (runs in the browser) | `perf` (`npm run perf --`) |
 | Smoke libraries | `cli-sync.mjs` (+ worker thread), `smoke-suite.mjs` | package exports for the project's own smokes |
 
 ## Install
 
-`init` merges one marked section into `AGENTS.md`, installs the skills where each tool looks for them, and creates `AGENT_CONTEXT.md` once. `retired.mjs` lists what older versions installed, so `init` can remove copies nobody edited and `doctor` can report the rest.
+`init` merges one marked section into `AGENTS.md`, installs the skills where each tool looks for them, registers IWSDK's MCP servers for Antigravity, and creates `AGENT_CONTEXT.md` once. `retired.mjs` lists what older versions installed, so `init` can remove copies nobody edited and `doctor` can report the rest.
 
 ## Runtime
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.1
+
+### Added
+
+- **Antigravity.** `init` registers IWSDK's MCP servers in `.agents/mcp_config.json`, which IWSDK does not do itself, and adds a rule that points Antigravity at IWSDK's folder-level `AGENTS.md` files. `doctor` names it as the coding tool and warns when its setup is out of date. See [installation](docs/installation.md#antigravity).
+- **`iwsdk-handoff` skill.** Saves unfinished work to a git-ignored `HANDOFF.md`, so another tool can pick it up, and tells that tool how to check it first.
+- CI runs the kit in a real app with a real browser, on IWSDK's `latest` and `next` releases, on every PR and weekly.
+
+### Fixed
+
+- On IWSDK 1.4, `runtime -- dev up` exits 1 when only the browser fails to start. The guard then said no dev server was running although one was. It now records it and says what to do.
+
 ## 0.8.0
 
 One agent, one session. This removes the kit's machinery for running several agents in parallel, more than half of its code. 0.7.3 was never tagged, so this is also the first release with its `doctor` warning.

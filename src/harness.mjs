@@ -2,6 +2,7 @@
 export const HARNESSES = Object.freeze({
   codex: { name: 'Codex', markers: ['CODEX_THREAD_ID'] },
   claude: { name: 'Claude Code', markers: ['CLAUDECODE'] },
+  antigravity: { name: 'Antigravity', markers: ['ANTIGRAVITY_AGENT'] },
   opencode: { name: 'OpenCode', markers: ['OPENCODE', 'OPENCODE_SESSION_ID'] },
 });
 const set = value => Boolean(value?.trim()) && !['0', 'false'].includes(value.trim());

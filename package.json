@@ -1,6 +1,6 @@
 {
   "name": "iwsdk-agent-kit",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Rules, skills, runtime guard and FPS tracking for coding agents in IWSDK projects",
   "type": "module",
   "bin": {

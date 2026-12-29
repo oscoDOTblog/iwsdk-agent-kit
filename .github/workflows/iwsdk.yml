@@ -1,0 +1,38 @@
+name: Check against IWSDK releases
+# `npm test` uses stand-ins for IWSDK. This runs the kit in a real app with a real browser, on the release projects use
+# now (latest) and the one they will get (next). The weekly run catches an IWSDK release that breaks the kit.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 9 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    name: IWSDK ${{ matrix.release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [latest, next]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Create an app and install the packed kit
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          npx -y @iwsdk/create@${{ matrix.release }} app --yes --install
+          cd app
+          npm install --save-dev --no-audit --no-fund "$RUNNER_TEMP"/iwsdk-agent-kit-*.tgz
+          npx playwright install --with-deps chromium
+          git init -q
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm app
+      - run: node tests/live/check.mjs "$RUNNER_TEMP/app"

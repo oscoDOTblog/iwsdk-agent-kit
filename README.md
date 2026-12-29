@@ -1,6 +1,6 @@
 # IWSDK Agent Kit
 
-Shared rules, skills and tools for coding agents in [Meta IWSDK](https://iwsdk.dev) projects. It works with **Codex**, **Claude Code** and **OpenCode**. One agent works in your current session, a guard keeps agents from colliding on the emulator, and frame rate is tracked over time.
+Shared rules, skills and tools for coding agents in [Meta IWSDK](https://iwsdk.dev) projects. It works with **Codex**, **Claude Code**, **Antigravity** and **OpenCode**. One agent works in your current session, a guard keeps agents from colliding on the emulator, and frame rate is tracked over time.
 
 > **Experimental.** Installed from [GitHub release tags](https://github.com/oscoDOTblog/iwsdk-agent-kit/tags), not the npm registry; see the [changelog](CHANGELOG.md) for the latest version. Runs on a Quest headset have not been verified.
 
@@ -18,13 +18,18 @@ npx iwsdk-agent-kit doctor
 `init` adds:
 
 - A short section in `AGENTS.md`. CLAUDE.md gets a one-line `@AGENTS.md` import, unless it already loads AGENTS.md.
-- Two skills, `iwsdk-runtime` and `iwsdk-perf`, in `.claude/skills/` and `.agents/skills/`. Agents load them only when they need them.
+- Three skills, `iwsdk-runtime`, `iwsdk-perf` and `iwsdk-handoff`, in `.claude/skills/` and `.agents/skills/`. Agents load them only when they need them.
+- IWSDK's MCP servers and a small rule file for Antigravity, in `.agents/`. See [Antigravity](docs/installation.md#antigravity).
 - `AGENT_CONTEXT.md` for project facts every tool should know.
 - Two npm aliases: `runtime` and `perf`.
 
 The kit itself runs from `node_modules`, so nothing is copied into your `scripts/` folder. Review the changes and commit them. `init` never overwrites your own files: it backs up anything it updates or removes to `.iwsdk-agent-kit-backups/`, and reports anything it won't touch as a conflict (exit code 2).
 
 **Upgrading from 0.7 or 0.6?** 0.8 removed feature batches, workers and Conductor Mode. See [upgrading](docs/installation.md#upgrading-from-07).
+
+## Switching tools mid-task
+
+Tell the tool you are leaving to hand off, for example "I'm switching to Antigravity". It writes `HANDOFF.md` with what is done, what is broken and what comes next. Then tell the next tool "Continue from HANDOFF.md". If you are close to a usage limit, ask early: a tool that has run out can't write it. The next tool can still piece things together from Git, but it will ask you more.
 
 ## Commands
 

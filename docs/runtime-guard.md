@@ -60,6 +60,10 @@ npm run runtime -- run --wait-ms 120000 --require-server --gpu-check --require-h
 npm run runtime -- run --require-server --gpu-check -- node scripts/my-smoke.mjs
 ```
 
+## When the browser does not start
+
+On IWSDK 1.4, `dev up` exits 1 when only the browser failed, and the dev server keeps running. The guard still records that server, so `dev down` and the other commands know about it. Fix what the output names (often `npx playwright install chromium`), then run `npx iwsdk runtime recover`.
+
 ## Recovery
 
 If another process holds the runtime, check `npm run runtime -- status`. Never steal a live lease. If the recorded owner is dead, check for orphaned browser processes, then run `npm run runtime -- recover --approve`. A server record does not prove the server is alive, so check `dev status` and the real browser targets. Do not adopt an unguarded session or operate on another worktree.
@@ -72,4 +76,4 @@ On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`
 
 ## Limits
 
-This is not a kernel sandbox or a cross-machine lease. Raw IWSDK commands, scripts that skip the guard, and independently controlled headsets can bypass it. The workspace scope is not a GPU scheduler or a headset lock. The tests use a fake IWSDK CLI, not real browsers, GPUs or Quest headsets.
+This is not a kernel sandbox or a cross-machine lease. Raw IWSDK commands, scripts that skip the guard, and independently controlled headsets can bypass it. The workspace scope is not a GPU scheduler or a headset lock. `npm test` uses a fake IWSDK CLI. CI also runs a real browser, without a GPU. Neither covers Quest headsets.
