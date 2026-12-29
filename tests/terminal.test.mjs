@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { outputOptions, formatDoctor, formatInstall } from '../src/terminal.mjs';
+import { sdkOutsideTested } from '../src/doctor.mjs';
 const bin = resolve('bin/iwsdk-agent-kit.mjs');
 const fixture = () => {
   const root = mkdtempSync(join(tmpdir(),'kit-terminal-'));
@@ -107,5 +108,31 @@ test('doctor points projects with 0.6 runner copies at the migration',()=>{
     const pretty=run(root,'doctor','--pretty');
     assert.match(pretty.stdout,/kit 0\.6 or earlier found/);
     assert.equal(JSON.parse(run(root,'doctor','--json').stdout).legacyRunner,true);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('an IWSDK version is compared with the tested range by minor version',()=>{
+  const range={min:'1.1',max:'1.3'};
+  for(const v of ['1.1.0','1.1.0-rc.2','1.3.0','1.3.9']) assert.equal(sdkOutsideTested(v,range),null,v);
+  for(const v of ['1.4.0','1.4.0-rc.3','1.10.0','2.0.0-alpha.1']) assert.equal(sdkOutsideTested(v,range),'newer',v);
+  for(const v of ['1.0.3','0.9.0']) assert.equal(sdkOutsideTested(v,range),'older',v);
+  for(const v of [null,undefined,'latest']) assert.equal(sdkOutsideTested(v,range),null,String(v));
+});
+test('doctor warns about an untested IWSDK, preferring the installed version, and still exits 0',()=>{
+  const root=fixture();
+  const declare=version=>writeFileSync(join(root,'package.json'),JSON.stringify({name:'test-project',dependencies:{'@iwsdk/core':version}}));
+  const warnings=()=>{ const r=run(root,'doctor','--json'); assert.equal(r.status,0,r.stderr); return JSON.parse(r.stdout).warnings; };
+  try{
+    writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"auto"}');
+    assert.deepEqual(warnings(),[]);
+    declare('99.0.0'); // an exact version counts before npm install
+    assert.match(warnings()[0],/^IWSDK 99\.0\.0 is newer than the versions this kit was tested with/);
+    declare('^99.0.0'); // a range does not say what will be installed
+    assert.deepEqual(warnings(),[]);
+    mkdirSync(join(root,'node_modules/@iwsdk/core'),{recursive:true});
+    writeFileSync(join(root,'node_modules/@iwsdk/core/package.json'),'{"version":"0.1.0"}');
+    assert.match(warnings()[0],/^IWSDK 0\.1\.0 is older than/);
+    const pretty=run(root,'doctor','--pretty');
+    assert.equal(pretty.status,0,pretty.stderr);
+    assert.match(pretty.stdout,/WARNINGS\n  ! IWSDK 0\.1\.0 is older than/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
