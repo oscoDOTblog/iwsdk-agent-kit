@@ -72,7 +72,7 @@ If another process holds the runtime, check `npm run runtime -- status`. Never s
 
 `npm run runtime -- gpu` reports the WebGL renderer and a 3-second frame rate in the managed browser. It does not measure game-specific FPS or GPU allocation. Like `smoke`, it exits 1 on SwiftShader, llvmpipe and other software renderers, and the error includes the renderer it found.
 
-On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`, which falls back to SwiftShader at about 1 fps. `npm run runtime -- patch-gpu` switches the plugin's Linux default to `gl-egl`, which works headed and headless. It changes the file only when it finds exactly one copy of the known line (checked on 1.1.0-rc.2 through 1.3.0-rc.0). `IWSDK_GPU=gpu` keeps the original. The patch is not a postinstall hook, so run it again after reinstalling dependencies. `runtime shards` applies it in each shard worktree.
+On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`, which falls back to SwiftShader at about 1 fps. `npm run runtime -- patch-gpu` switches the plugin's Linux default to `gl-egl`, which works headed and headless. It changes the file only when it finds exactly one copy of the known line (checked on 1.1.0-rc.2 through 1.4.0). `IWSDK_GPU=gpu` keeps the original. The patch is not a postinstall hook, so run it again after reinstalling dependencies. `runtime shards` applies it in each shard worktree.
 
 ## Limits
 

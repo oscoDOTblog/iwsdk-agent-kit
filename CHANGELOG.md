@@ -6,6 +6,7 @@
 
 - **Antigravity.** `init` registers IWSDK's MCP servers in `.agents/mcp_config.json`, which IWSDK does not do itself, and adds a rule that points Antigravity at IWSDK's folder-level `AGENTS.md` files. `doctor` names it as the coding tool and warns when its setup is out of date. See [installation](docs/installation.md#antigravity).
 - **`iwsdk-handoff` skill.** Saves unfinished work to a git-ignored `HANDOFF.md`, so another tool can pick it up, and tells that tool how to check it first.
+- IWSDK 1.4 is in the tested range, so `doctor` no longer warns about it.
 - CI runs the kit in a real app with a real browser, on IWSDK's `latest` and `next` releases, on every PR and weekly.
 
 ### Fixed
