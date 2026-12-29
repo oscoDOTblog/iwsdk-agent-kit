@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3
+
+### Added
+
+- `doctor` warns when the project's installed `@iwsdk/core` is outside the versions the kit was tested with (1.1 to 1.3). It is advisory: nothing is blocked, and the exit code stays 0. It is not a peer dependency because npm would then refuse IWSDK prereleases. The JSON report adds `sdkVersion` and `testedIwsdk`.
+
 ## 0.7.2
 
 Fixes found by upgrading a project from 0.6.

@@ -43,6 +43,8 @@ On a terminal, the default is a compact, colored report. Captured (non-TTY) outp
 
 Exit codes: 0 for success (doctor warnings are advisory, and are listed under `warnings` in the JSON report), 1 for errors, 2 for installer conflicts. Read the conflicts and the diff, and never treat exit code 2 as a complete upgrade.
 
+`doctor` also warns when the installed `@iwsdk/core` is older or newer than the versions this kit was tested with (`testedIwsdk` in the kit's `package.json`). Patch releases and prereleases count as their minor version, so 1.4.0-rc.3 is 1.4. The kit always runs the project's own IWSDK, so an untested version may work fine.
+
 ## Upgrading from 0.6
 
 Kit 0.6 copied its runner into `scripts/`, recorded hashes in `.iwsdk-agent-kit.manifest.json` and added 31 npm scripts. 0.7 runs from `node_modules`.

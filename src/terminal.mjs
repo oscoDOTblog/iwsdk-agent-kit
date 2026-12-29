@@ -1,4 +1,5 @@
 import { basename, relative, resolve } from 'node:path';
+import { sdkOutsideTested, TESTED_IWSDK } from './doctor.mjs';
 
 // Sanitize project-controlled text before displaying it on a terminal.
 export const terminalText = value => String(value ?? 'unknown').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
@@ -33,6 +34,9 @@ export function doctorWarnings(info) {
   if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
     warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
   if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
+  const untested = sdkOutsideTested(info.sdkVersion);
+  if (untested) warnings.push('IWSDK ' + terminalText(info.sdkVersion) + ' is ' + untested + ' than the versions this kit was tested with (' + TESTED_IWSDK.min + ' to ' + TESTED_IWSDK.max + '). It may still work; check the runtime commands first'
+    + (untested === 'newer' ? ', or look for a kit update with npm update iwsdk-agent-kit.' : '.'));
   if (!info.manifest || typeof info.manifest !== 'object') warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
   return warnings;
 }
