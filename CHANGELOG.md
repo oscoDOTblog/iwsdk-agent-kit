@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0
+
+One agent, one session. This removes the kit's machinery for running several agents in parallel, more than half of its code. 0.7.3 was never tagged, so this is also the first release with its `doctor` warning.
+
+### Removed
+
+- **Feature batches and workers**: `plan`, `start`, `status`, `collect`, `integrate`, `publish`, `retry`, `checkpoint`, `handoff`, `usage`, `review-prompt`, `evidence`, `subagents`, `mode` and the `agents` npm script. With them go provider isolation, the worker sandboxes and the `feature-engineer` agent definitions.
+- **Conductor Mode.**
+- **`cache-audit`.**
+
+`batch` and `cache-audit` now exit 1 and say they were removed.
+
+### Changed
+
+- The `AGENTS.md` section that every session loads is shorter. It keeps one rule about other agents: work solo unless the user asks otherwise.
+- `init` no longer creates `iwsdk-agent-kit.config.json`. Only shard settings use it.
+- `doctor` shows the coding tool it runs in, and lists anything left over from batches. Its JSON report has `harness` and `batchLeftovers` instead of `providerPolicy`, `promptSettings` and `conductor`.
+
+### Upgrading from 0.7
+
+`^0.7.0` does not reach 0.8, so nothing changes until you install it. Finish open batches first, then see [upgrading](docs/installation.md#upgrading-from-07). `init` backs up what it removes and never deletes batch data or worktrees.
+
 ## 0.7.3
 
 ### Added

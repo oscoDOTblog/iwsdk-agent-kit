@@ -6,7 +6,7 @@ The kit keeps an append-only history of frame-rate measurements, so a regression
 
 Choose a stable profile ID that encodes the machine or headset, SDK and browser versions, refresh rate, render resolution or scale, the scene or asset revision if it lives outside the repo, the content seed, quality settings and the test procedure. Document it in your project. Change the profile or scenario ID whenever the procedure or environment changes. Keep idle and busy scenarios separate, each with its own repeatable preparation (for example "idle at the main booth" and "three spell casts and a stamp"). An arbitrary open menu is not an idle gameplay benchmark.
 
-- Measure the integration branch daily (UTC) and before and after performance-sensitive commits. This is coordinator work, because it needs an uncontended GPU. Feature workers note performance-sensitive changes in their reports.
+- Measure your main branch daily (UTC) and before and after performance-sensitive commits. A capture needs the GPU to itself.
 - Warm up for 30 seconds, keep the profiler off, and avoid running other GPU-heavy emulators at the same time. Mark `--uncontended` only after checking. The runtime guard is not a GPU scheduler. Unmarked, dirty and software-rendered observations are kept but never compared.
 - Measure a clean, committed checkout and do not change it or the runtime while sampling. The tracker records the checked-out SHA, which does not prove the browser runs it: confirm the reload yourself.
 - A drop points to candidate changes. Repeat the same scenario and isolate changes before claiming a cause. A capped refresh rate can hide an improvement. Page cadence, XR compositor FPS and frame times are different measurements.

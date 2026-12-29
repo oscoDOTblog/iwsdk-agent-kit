@@ -14,7 +14,7 @@ npm run runtime -- dev down
 
 ## Two scopes
 
-- **Shared (default).** One lease for this OS user on this machine, across projects and worktrees. Use it for the human's session and for physical headsets, which only the coordinator drives.
+- **Shared (default).** One lease for this OS user on this machine, across projects and worktrees. Use it for the human's session and for physical headsets.
 - **Workspace.** With `IWSDK_RUNTIME_SCOPE=workspace`, each worktree's lease is keyed by its canonical path, so independent worktrees do not wait for each other.
 
 Keep one scope for a runtime's whole life. Stop it under its original scope before you switch. `IWSDK_RUNTIME_GUARD_DIR` moves the lease directory; use the same one for every command on a runtime.
@@ -23,7 +23,7 @@ Keep one scope for a runtime's whole life. Stop it under its original scope befo
 
 IWSDK's browser-based emulator (IWER) is not machine-wide. The managed CLI owns one runtime per application workspace, so separate worktrees can each host one, provided their dev servers use different ports. See [IWSDK's AI setup](https://iwsdk.dev/ai/getting-started.html).
 
-**Feature workers** get this from the runner. Every worker runs with `IWSDK_RUNTIME_SCOPE=workspace`. When the project names the env var its Vite config reads for `server.port`, each worker also gets a free port of its own, starting at `verification.workerFirstPort` (default 8101):
+Name the env var your Vite config reads for `server.port`, so that each worktree can have its own port. `runtime shards` uses the same setting:
 
 ```json
 { "verification": { "portEnv": "MY_DEV_PORT" } }
@@ -34,21 +34,19 @@ IWSDK's browser-based emulator (IWER) is not machine-wide. The managed CLI owns 
 server: { port: Number(process.env.MY_DEV_PORT ?? 8081), strictPort: true }
 ```
 
-Without `portEnv`, workers are told not to start an emulator and to leave runtime checks to the coordinator.
-
-**By hand**, for example as a second agent session:
+To run a second agent session next to the first:
 
 1. Use a fresh worktree with its locked dependencies. Do not copy `.iwsdk/runtime` state or browser profiles, and do not change the human's active worktree.
 2. Set a distinct, unused port through your `portEnv` variable. Never kill a process that holds a port; pick another one. Keep port overrides out of commits. `IWSDK_DEV_PORT` is only metadata in the guard's records and does not configure Vite.
 3. `export IWSDK_RUNTIME_SCOPE=workspace`, then use `dev up`, `dev status`, `smoke` and `dev down` as above.
 4. After `dev up`, check the reported URL and port, and that `dev status` shows `browserCommandReady`, before sending input. Make sure the MCP adapter targets this worktree; if unsure, use the worktree's own CLI. The guard refuses `--workspace` overrides on `dev` commands.
-5. Stop only the runtime you started, including when something fails. Report the workspace, port, evidence and any cleanup failure. Independent smoke runs do not replace a combined run on the integration branch.
+5. Stop only the runtime you started, including when something fails. Report the workspace, port, evidence and any cleanup failure. Separate smoke runs do not replace a run on the merged result.
 
-If resources or permissions prevent isolation, report the blocker and ask for coordinated verification instead of using someone else's runtime.
+If resources or permissions prevent isolation, report the blocker and ask the user instead of using someone else's runtime.
 
 ## Smokes that hold the lease
 
-Run smokes through `npm run runtime -- smoke ...`. Keep them in `scripts/`: `smoke` launches whatever command it is given, so Claude and OpenCode workers may only run `smoke node scripts/...`. A smoke can check that it really holds the lease before preparing the page or sending input, and keep it through navigation, input and evidence collection:
+Run smokes through `npm run runtime -- smoke ...`. Keep them in `scripts/`: `smoke` launches whatever command it is given, so if you allowlist it in a coding tool, allow `smoke node scripts/*` and nothing broader. A smoke can check that it really holds the lease before preparing the page or sending input, and keep it through navigation, input and evidence collection:
 
 ```js
 import { assertRuntimeLease } from 'iwsdk-agent-kit/runtime-guard';

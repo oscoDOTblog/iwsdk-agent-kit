@@ -25,10 +25,15 @@ function project() {
 test('help lists every command group once', () => {
   const r = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
-  for (const group of ['Setup', 'Feature batches', 'Runtime', 'Performance']) assert.match(r.stdout, new RegExp(group));
+  for (const group of ['Setup', 'Runtime', 'Performance']) assert.match(r.stdout, new RegExp(group));
   const unknown = spawnSync(process.execPath, [bin, 'nope'], { encoding: 'utf8' });
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /Unknown command: nope/);
+  for (const command of ['batch', 'cache-audit']) {
+    const removed = spawnSync(process.execPath, [bin, command, 'status'], { encoding: 'utf8' });
+    assert.equal(removed.status, 1);
+    assert.match(removed.stderr, /was removed in kit 0\.8/);
+  }
 });
 
 test('runtime shorthands reach the guard with the same defaults the old npm scripts had', () => {

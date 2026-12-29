@@ -2,19 +2,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, readlink
 import { createHash } from 'node:crypto';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
-import { inspectProject } from './doctor.mjs';
+import { currentConfig, RETIRED_AGENTS, RETIRED_CONTEXT, RETIRED_NPM_SCRIPTS } from './retired.mjs';
 const kitRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const managedStart = '<!-- iwsdk-agent-kit:start -->';
 const managedEnd = '<!-- iwsdk-agent-kit:end -->';
 // Loaded by every session in the project, so it stays short. Procedures live in skills that load only when needed.
 const guidance = `## IWSDK Agent Kit
-- Work solo. Do not start subagents, agent teams, feature workers or the conductor unless the user has enabled delegation (\`npm run agents -- mode\` shows it). Never enable it yourself: \`npm run agents -- subagents enable --approve\` needs the user's approval.
-- Read AGENT_CONTEXT.md before changing code. Only the coordinator edits it, between batches.
+- Work solo in this session. Do not start subagents or agent teams, or run another AI CLI, unless the user asks for it.
+- Read AGENT_CONTEXT.md before changing code, and update it when something in it stops being true.
 - Check the installed IWSDK version and the project config before using an API. Never assume grabbing, locomotion or physics is enabled, and never invent SDK APIs.
-- Feature workers use the backend in iwsdk-agent-kit.config.json. Never run another provider's CLI yourself, and with backend "auto" never guess the coordinating CLI from installed tools or keys. \`--allow-cross-provider BACKEND --approve\` needs the user's approval for each command. A worker never starts other agents.
 - Before any emulator, runtime smoke or GPU check, use the iwsdk-runtime skill; for FPS measurements, the iwsdk-perf skill. Never use, restart or stop a runtime you did not start, and never take over a headset.
-- Do not overwrite unrelated work or claim checks you did not run. Do not push, merge or deploy without approval. Model-written review notes are not evidence, and nothing integrates automatically.`;
+- Do not overwrite unrelated work or claim checks you did not run. Do not push, merge or deploy without approval.`;
 // IWSDK 1.0+ (and many projects) make CLAUDE.md load AGENTS.md, either as a link or with an `@AGENTS.md` import line.
 // Writing the kit's section into both files would then load it twice in Claude Code, or fail on the link.
 const importsAgents = text => /^[ \t]*@(?:\.\/)?AGENTS\.md[ \t]*$/m.test(text);
@@ -81,21 +79,13 @@ const LEGACY_NPM_SCRIPTS = {
   'perf:quest': 'node scripts/performance.mjs quest',
   'perf:report': 'node scripts/performance.mjs report',
 };
-/** The only npm scripts the kit adds: `npm run agents -- <command>`, `runtime -- <command>`, `perf -- <command>`. */
+/** The only npm scripts the kit adds: `npm run runtime -- <command>` and `npm run perf -- <command>`. */
 export const NPM_SCRIPTS = Object.freeze({
-  agents: 'iwsdk-agent-kit batch', runtime: 'iwsdk-agent-kit runtime', perf: 'iwsdk-agent-kit perf',
+  runtime: 'iwsdk-agent-kit runtime', perf: 'iwsdk-agent-kit perf',
 });
-// Agent definitions are installed once and then belong to the project. A copy that matches a version some kit release
-// installed (templates/versions.json) was never edited, so init may update it, with a backup; anything else is kept.
-const TEMPLATES = [
-  ['templates/.codex/agents/feature_engineer.toml', '.codex/agents/feature_engineer.toml'],
-  ['templates/.claude/agents/feature-engineer.md', '.claude/agents/feature-engineer.md'],
-  ['templates/.opencode/agents/feature-engineer.md', '.opencode/agents/feature-engineer.md'],
-];
 // Kit-owned skills, installed where each harness looks: Claude Code reads .claude/skills, Codex and OpenCode .agents/skills.
 const SKILLS = ['iwsdk-runtime', 'iwsdk-perf'];
-export { TEMPLATES, SKILLS };
-export const TEMPLATE_VERSIONS = JSON.parse(readFileSync(join(kitRoot, 'templates/versions.json'), 'utf8'));
+export { SKILLS };
 
 function readManifest(root) {
   const path = join(root, '.iwsdk-agent-kit.manifest.json');
@@ -146,23 +136,21 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
   const pkgPath = join(root, 'package.json');
   if (!existsSync(pkgPath)) throw Error('Run inside a project with package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-  const detected = inspectProject(root);
   const actions = [];
   const backup = (path, previous) => {
     const target = join(root, '.iwsdk-agent-kit-backups', relative(root, path) + '.' + sha256(previous).slice(0, 12) + '.bak');
     actions.push({ path, action: 'backup', backup: target });
     if (!dryRun && !existsSync(target)) { mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, previous); }
   };
-  // mode: 'managed' updates with a backup; 'new-only' never replaces an existing file and reports a conflict unless it
-  // matches a `known` hash of an earlier, never-edited kit version (then it is updated with a backup); 'create-only' is
-  // for files the project owns once created (config, shared context), which are left as they are without a conflict.
-  const write = (path, content, mode = 'managed', known = []) => {
+  // mode: 'managed' updates with a backup; 'new-only' never replaces an existing file and reports a conflict; 'create-only'
+  // is for files the project owns once created (shared context), which are left as they are without a conflict.
+  const write = (path, content, mode = 'managed') => {
     const kind = fileKind(path);
     if (kind === 'other') return actions.push({ path, action: 'conflict', reason: 'Non-regular file preserved' });
     const previous = kind === 'file' ? readFileSync(path, 'utf8') : null;
     if (previous === content) return actions.push({ path, action: 'unchanged' });
     if (previous !== null && mode === 'create-only') return actions.push({ path, action: 'unchanged', reason: 'Project-owned' });
-    if (previous !== null && mode === 'new-only' && !known.includes(sha256(previous))) {
+    if (previous !== null && mode === 'new-only') {
       return actions.push({ path, action: 'conflict', reason: 'Existing unmanaged file preserved' });
     }
     if (previous !== null) backup(path, previous);
@@ -170,28 +158,57 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
     if (!dryRun) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content); }
   };
 
-  // All-or-nothing: if any old copy is customized, change nothing and report why.
-  const migration = migrateRunner(root, pkg, forceManaged);
-  if (migration.conflicts.length) return migration.conflicts;
-  for (const { path, previous } of migration.remove) {
+  const remove = (path, previous) => {
     backup(path, previous);
     actions.push({ path, action: 'remove' });
     if (!dryRun) rmSync(path);
-  }
+  };
+  const removeEmptyDir = path => {
+    if (dryRun) return;
+    try { if (!readdirSync(path).length) rmdirSync(path); } catch { /* not empty or absent */ }
+  };
+
+  // All-or-nothing: if any old copy is customized, change nothing and report why.
+  const migration = migrateRunner(root, pkg, forceManaged);
+  if (migration.conflicts.length) return migration.conflicts;
+  for (const { path, previous } of migration.remove) remove(path, previous);
   if (migration.manifest) {
     actions.push({ path: migration.manifest.path, action: 'remove' });
     if (!dryRun) rmSync(migration.manifest.path);
   }
-  if (!dryRun && migration.remove.length) {
-    try { if (!readdirSync(join(root, 'scripts')).length) rmdirSync(join(root, 'scripts')); } catch { /* not empty or absent */ }
-  }
+  if (migration.remove.length) removeEmptyDir(join(root, 'scripts'));
 
-  for (const [from, to] of TEMPLATES) write(join(root, to), readFileSync(join(kitRoot, from), 'utf8'), 'new-only', TEMPLATE_VERSIONS[to]);
+  // Feature batches are gone since 0.8. An agent definition is removed only if it was never edited.
+  for (const [rel, hashes] of Object.entries(RETIRED_AGENTS)) {
+    const path = join(root, rel);
+    if (fileKind(path) !== 'file') continue;
+    const previous = readFileSync(path, 'utf8');
+    if (!hashes.includes(sha256(previous))) { actions.push({ path, action: 'unchanged', reason: 'Edited by the project; the kit no longer uses it' }); continue; }
+    remove(path, previous);
+    removeEmptyDir(dirname(path));
+  }
+  const configPath = join(root, 'iwsdk-agent-kit.config.json');
+  if (fileKind(configPath) === 'file') {
+    const previous = readFileSync(configPath, 'utf8');
+    let parsed = null;
+    try { parsed = JSON.parse(previous); } catch { /* reported below */ }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) actions.push({ path: configPath, action: 'conflict', reason: 'Not a JSON object; fix it and rerun init' });
+    else {
+      const { config, dropped } = currentConfig(parsed);
+      if (!dropped.length) actions.push({ path: configPath, action: 'unchanged' });
+      else if (!Object.keys(config).length) remove(configPath, previous);
+      else write(configPath, JSON.stringify(config, null, 2) + '\n');
+    }
+  }
   for (const name of SKILLS) {
     const text = readFileSync(join(kitRoot, 'skills', name, 'SKILL.md'), 'utf8');
     for (const dir of ['.claude/skills', '.agents/skills']) write(join(root, dir, name, 'SKILL.md'), text);
   }
-  write(join(root, 'AGENT_CONTEXT.md'), readFileSync(join(kitRoot, 'templates/AGENT_CONTEXT.md'), 'utf8'), 'create-only');
+  const contextPath = join(root, 'AGENT_CONTEXT.md');
+  if (fileKind(contextPath) === 'file') {
+    // The project owns this file. Only the kit's own words about batches change, where nobody edited them.
+    write(contextPath, RETIRED_CONTEXT.reduce((text, [from, to]) => text.replace(from, () => to), readFileSync(contextPath, 'utf8')));
+  } else write(contextPath, readFileSync(join(kitRoot, 'templates/AGENT_CONTEXT.md'), 'utf8'), 'create-only');
   const ignorePath = join(root, '.gitignore');
   const ignore = existsSync(ignorePath) ? readFileSync(ignorePath, 'utf8') : '';
   if (!ignore.split(/\r?\n/).includes('.iwsdk-agent-kit-backups/')) {
@@ -203,19 +220,12 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
   try { installClaudeInstructions(root, write, actions); }
   catch (e) { actions.push({ path: join(root, 'CLAUDE.md'), action: 'conflict', reason: e.message }); }
 
-  const base = detected.git ? (['dev', 'main', 'master'].find(branch => branchExists(root, branch)) ?? 'main') : 'main';
-  write(join(root, 'iwsdk-agent-kit.config.json'), JSON.stringify({ version: 2, baseBranch: base, backend: 'codex',
-    providerIsolation: 'strict', maxConcurrency: 2, agentExecution: { subagentsEnabled: false } }, null, 2) + '\n', 'create-only');
-
   pkg.scripts ??= {};
-  for (const [name, value] of Object.entries(LEGACY_NPM_SCRIPTS)) if (pkg.scripts[name] === value) delete pkg.scripts[name];
+  for (const [name, value] of Object.entries({ ...LEGACY_NPM_SCRIPTS, ...RETIRED_NPM_SCRIPTS })) if (pkg.scripts[name] === value) delete pkg.scripts[name];
   for (const [name, value] of Object.entries(NPM_SCRIPTS)) {
     if (pkg.scripts[name] && pkg.scripts[name] !== value) { actions.push({ path: pkgPath, action: 'conflict', reason: 'Existing script ' + name }); continue; }
     pkg.scripts[name] = value;
   }
   write(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
   return actions;
-}
-function branchExists(cwd, branch) {
-  return spawnSync('git', ['show-ref', '--verify', '--quiet', 'refs/heads/' + branch], { cwd }).status === 0;
 }

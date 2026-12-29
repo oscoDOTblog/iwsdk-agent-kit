@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { browserScript } from './browser-script.mjs';
-import { detectCoordinator } from './provider-policy.mjs';
+import { detectHarness } from './harness.mjs';
 
 export function runtimeScope() {
   const scope = process.env.IWSDK_RUNTIME_SCOPE || 'shared';
@@ -57,11 +57,6 @@ export function assertRuntimeLease() {
   }
   return status.owner;
 }
-/** Label for the lease record only: conflicting or unsupported markers must not stop someone taking the lease. */
-function harnessName() {
-  try { return detectCoordinator()?.backend ?? 'unknown'; }
-  catch { return process.env.IWSDK_AGENT_COORDINATOR || 'unknown'; }
-}
 export async function acquireRuntime({ operation = 'runtime', waitMs = 0 } = {}) {
   if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 600000)
     throw new Error('--wait-ms must be 0..600000');
@@ -74,7 +69,7 @@ export async function acquireRuntime({ operation = 'runtime', waitMs = 0 } = {})
         mkdirSync(lockPath(), { mode: 0o700 });
         const owner = { version: 1, token, pid: process.pid, worktree: worktree(),
           operation, startedAt: new Date().toISOString(),
-          harness: harnessName() };
+          harness: detectHarness() ?? 'unknown' };
         const tmp = join(lockPath(), token + '.tmp');
         writeFileSync(tmp, JSON.stringify(owner) + '\n', { flag: 'wx' });
         renameSync(tmp, join(lockPath(), 'owner.json'));
