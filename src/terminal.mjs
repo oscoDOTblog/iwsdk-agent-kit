@@ -1,12 +1,12 @@
 import { basename, relative, resolve } from 'node:path';
 import { sdkOutsideTested, TESTED_IWSDK } from './doctor.mjs';
+import { HARNESSES } from './harness.mjs';
 
 // Sanitize project-controlled text before displaying it on a terminal.
 export const terminalText = value => String(value ?? 'unknown').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 const title = value => terminalText(value).replace(/([a-z0-9])([A-Z])/g, '$1 $2')
   .replace(/\b[A-Z][a-z]+/g, word => word.toLowerCase()).replace(/^./, s => s.toUpperCase());
-const names = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' };
-const provider = value => Object.hasOwn(names, value) ? names[value] : terminalText(value);
+const harness = value => Object.hasOwn(HARNESSES, value) ? HARNESSES[value].name : terminalText(value);
 const actionTypes = ['create', 'update', 'remove', 'backup', 'unchanged', 'conflict'];
 function counts(actions) {
   const out = Object.fromEntries(actionTypes.map(key => [key, 0]));
@@ -29,20 +29,21 @@ function styles(color) {
 }
 /** What `doctor` warns about, for both the readable report and the JSON one. */
 export function doctorWarnings(info) {
-  const policy = info.providerPolicy ?? {}, warnings = [];
-  if (policy.warning) warnings.push(terminalText(policy.warning));
-  if (policy.coordinator && policy.configuredBackend && policy.coordinator.backend !== policy.configuredBackend)
-    warnings.push('Backend mismatch: ' + provider(policy.configuredBackend) + ' vs ' + provider(policy.coordinator.backend) + '. Worker launches are blocked without explicit authorization. Choose the intended backend or auto in project config.');
+  const warnings = [], left = info.batchLeftovers ?? {};
   if (info.legacyRunner) warnings.push('Runner copies or agents:* npm scripts from kit 0.6 or earlier found. Preview the move to the node_modules runner with init --dry-run, then run init.');
+  const stale = [...(left.configKeys?.length ? ['settings in iwsdk-agent-kit.config.json'] : []), ...(left.npmAlias ? ['the agents npm script'] : []), ...(left.agents ?? [])];
+  if (stale.length) warnings.push('Left over from feature batches, which kit 0.8 removed: ' + terminalText(stale.join(', ')) + '. Run init to clean up. It keeps agent definitions you edited.');
+  if (left.scripts?.length) warnings.push('npm scripts that run a removed kit command: ' + terminalText(left.scripts.join(', ')) + '. Remove them.');
+  if (left.batches?.length) warnings.push(left.batches.length + ' feature batch' + (left.batches.length === 1 ? '' : 'es') + ' from an older kit (' + terminalText(left.batches.join(', ')) + '). The kit no longer runs them and deletes nothing. See Upgrading from 0.7 in the installation guide.');
   const untested = sdkOutsideTested(info.sdkVersion);
   if (untested) warnings.push('IWSDK ' + terminalText(info.sdkVersion) + ' is ' + untested + ' than the versions this kit was tested with (' + TESTED_IWSDK.min + ' to ' + TESTED_IWSDK.max + '). It may still work; check the runtime commands first'
     + (untested === 'newer' ? ', or look for a kit update with npm update iwsdk-agent-kit.' : '.'));
   if (!info.manifest || typeof info.manifest !== 'object') warnings.push('IWSDK manifest not found or unreadable; capabilities are unknown.');
   return warnings;
 }
-export function formatDoctor(info, { color = false, verbose = false, subagentsEnabled = false } = {}) {
+export function formatDoctor(info, { color = false, verbose = false } = {}) {
   const s = styles(color), manifest = info.manifest && typeof info.manifest === 'object' ? info.manifest : null;
-  const policy = info.providerPolicy ?? {}, xr = manifest?.world?.xr;
+  const xr = manifest?.world?.xr;
   const lines = [s.accent('◆ IWSDK Agent Kit'), s.dim('  Project diagnostics'), '', s.heading('PROJECT')];
   const field = (key, value) => lines.push('  ' + key.padEnd(20) + terminalText(value));
   field('Project', basename(info.root));
@@ -50,6 +51,7 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   field('Node.js', info.node);
   field('Language', info.language);
   field('Git', info.git ? 'detected' : 'not detected');
+  field('Coding tool', info.harness ? harness(info.harness) : 'not detected');
   field('XR mode', typeof xr?.mode === 'string' ? xr.mode.toUpperCase() : 'unknown');
   field('Emulator', manifest?.dev?.emulator?.device ?? 'unknown');
   lines.push('', s.heading('CAPABILITIES'));
@@ -60,13 +62,6 @@ export function formatDoctor(info, { color = false, verbose = false, subagentsEn
   lines.push('  ' + s.good('✓') + ' Enabled:  ' + (enabled.join(', ') || 'none reported'));
   lines.push('  ' + s.dim('–') + ' Disabled: ' + (disabled.join(', ') || 'none reported'));
   if (other.length) lines.push('  Configured: ' + other.join(', '));
-  lines.push('', s.heading('AGENT POLICY'));
-  field('Execution', subagentsEnabled ? 'Delegation enabled (approval required)' : 'Solo (no extra workers)');
-  field('Backend', policy.auto ? 'auto → ' + (policy.configuredBackend ? provider(policy.configuredBackend) : 'unresolved') : provider(policy.configuredBackend));
-  field('Coordinator', policy.coordinator ? provider(policy.coordinator.backend) : 'Not detected');
-  field('Provider isolation', policy.mode);
-  field('Conductor', !info.conductor?.enabled ? 'Disabled' : info.conductor.aiPlanning || info.conductor.aiVerification
-    ? 'Enabled (AI planner/verifier experimental)' : 'Enabled (deterministic)');
   const warnings = doctorWarnings(info);
   if (warnings.length) {
     lines.push('', s.heading('WARNINGS'));
@@ -135,6 +130,6 @@ export function formatInstall(actions, root, { color = false, verbose = false, d
   else if (dryRun) lines.push(s.good('✓ Preview complete — no files written'));
   else if (!total.create && !total.update && !total.remove) lines.push(s.good('✓ No updates needed'));
   else lines.push(s.good('✓ Installation complete'));
-  lines.push(s.dim('  No AI workers launched.'), s.dim('  Use --verbose for file details or --json for the complete action list.'));
+  lines.push(s.dim('  Use --verbose for file details or --json for the complete action list.'));
   return lines.join('\n');
 }

@@ -1,13 +1,10 @@
 # Shared Agent Context
 
-This file is the **human-reviewed, version-controlled project memory** for Codex,
-Claude Code and OpenCode. All harnesses must read it before changing code.
-Provider selection is controlled by `iwsdk-agent-kit.config.json`, **not** this
-context file. Never use a historical statement here to select a paid CLI.
+This file is the **human-reviewed, version-controlled project memory**. Every coding tool reads it before changing code.
 
 > Keep this short, factual, and safe to commit. Do not store credentials, private
-> transcripts, personal data, or unverified claims. Update it between feature
-> batches or at deliberate review checkpoints, not concurrently from workers.
+> transcripts, personal data, or unverified claims. Update it when something here
+> stops being true, not after every task.
 
 ## Project goal
 
@@ -33,11 +30,7 @@ context file. Never use a historical statement here to select a paid CLI.
 
 <!-- Small, prioritized, concrete next steps with ownership if known. -->
 
-## Handoff protocol
+## Before you change code
 
-- Read this file, AGENTS.md, and any feature handoff path supplied by the runner.
-- Check `git status`, recent commits and current branch before modifying files.
+- Read this file and AGENTS.md. Check `git status`, the current branch and recent commits.
 - When interrupted or out of quota, stop and report; do not erase partial changes.
-- Coordinator-generated per-feature checkpoints live in the Git common directory at
-  `agent-workflow/batches/<batch>/handoffs/<feature>.md` and are not auto-committed.
-- A new backend may continue only after an explicit, reviewed handoff.

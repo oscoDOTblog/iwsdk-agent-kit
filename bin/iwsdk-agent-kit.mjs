@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// Every kit command runs from node_modules through this entry point. `init` adds three npm aliases to the project:
-// `npm run agents -- <command>`, `npm run runtime -- <command>` and `npm run perf -- <command>`.
+// Every kit command runs from node_modules through this entry point. `init` adds two npm aliases to the project:
+// `npm run runtime -- <command>` and `npm run perf -- <command>`.
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { install } from '../src/install.mjs';
 import { inspectProject } from '../src/doctor.mjs';
-import { readAgentExecutionPolicy } from '../src/agent-execution-policy.mjs';
 import { outputOptions, doctorWarnings, formatDoctor, formatInstall, terminalText } from '../src/terminal.mjs';
 
 export const HELP = `iwsdk-agent-kit <command>
@@ -14,16 +13,6 @@ export const HELP = `iwsdk-agent-kit <command>
 Setup
   init [--dry-run] [--force-managed] [--pretty|--verbose|--json] [--no-color]
   doctor [--pretty|--verbose|--json] [--no-color]
-
-Feature batches: batch <command>, or npm run agents -- <command>
-  mode | subagents enable --approve | subagents disable
-  plan FILE [--backend B] | status ID | start ID --approve | retry ID FEATURE --approve
-  checkpoint ID [FEATURE] | handoff ID FEATURE --backend B --approve
-  collect ID | integrate ID --approve | publish ID --approve | cleanup ID --approve
-  usage ID [--json] | review-prompt ID FEATURE
-  evidence ID [FEATURE N --status passed --kind test|runtime|review --artifact FILE --note TEXT --approve]
-  conduct ID --approve | conduct-status ID      Conductor Mode (AI planner/verifier: experimental)
-  Another provider for one command: --allow-cross-provider BACKEND --approve
 
 Runtime: runtime <command>, or npm run runtime -- <command>
   status | recover --approve | gpu | patch-gpu
@@ -38,8 +27,7 @@ Performance: perf <command>, or npm run perf -- <command>
   report
 
 Other
-  cache-audit [--json]  experimental
-  --target DIR          run the command for another project folder (before a command that smoke or run wraps)`;
+  --target DIR  run the command for another project folder (before a command that smoke or run wraps)`;
 
 const bin = fileURLToPath(import.meta.url);
 /** Guarded flags for each `runtime` shorthand; everything else goes to the runtime guard unchanged. */
@@ -76,21 +64,12 @@ export async function main(argv = process.argv.slice(2)) {
   if (command === 'doctor') {
     const options = outputOptions(flags);
     const info = inspectProject(target);
-    console.log(options.json ? JSON.stringify({ ...info, warnings: doctorWarnings(info) }, null, 2) : formatDoctor(info, {
-      ...options, subagentsEnabled: readAgentExecutionPolicy(target).subagentsEnabled,
-    }));
+    console.log(options.json ? JSON.stringify({ ...info, warnings: doctorWarnings(info) }, null, 2) : formatDoctor(info, options));
     return 0;
   }
-  if (command === 'cache-audit') {
-    const { auditCacheConfig, formatCacheAudit } = await import('../src/cache-audit.mjs');
-    const report = auditCacheConfig(target);
-    console.log(flags.includes('--json') ? JSON.stringify(report, null, 2) : formatCacheAudit(report));
-    return 0;
-  }
-  if (command === 'batch') {
-    const { main: orchestrate } = await import('../src/orchestrator.mjs');
-    await orchestrate(flags, target);
-    return 0;
+  if (command === 'batch' || command === 'cache-audit') {
+    throw Error(command + ' was removed in kit 0.8: agents now work solo in your current session. To finish an existing batch, ' +
+      'install iwsdk-agent-kit#v0.7.2. Run init to clean up what 0.7 installed.');
   }
   if (command === 'runtime' || command === 'perf') {
     // The guard and trackers work on the current directory, which is the worktree they protect.

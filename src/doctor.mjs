@@ -1,9 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { readProviderPolicy } from './provider-policy.mjs';
-import { readPromptSettings } from './prompt.mjs';
-import { readConductorConfig } from './conductor-config.mjs';
+import { detectHarness } from './harness.mjs';
+import { currentConfig, RETIRED_AGENTS, RETIRED_NPM_SCRIPTS } from './retired.mjs';
 const read = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
 /** IWSDK minor versions this kit was checked against: { min, max }, both inclusive. Kept in the kit's package.json. */
 export const TESTED_IWSDK = read(new URL('../package.json', import.meta.url)).testedIwsdk;
@@ -19,6 +18,23 @@ export function sdkOutsideTested(version, { min, max } = TESTED_IWSDK) {
   if (!at) return null;
   return below(at, minor(min)) ? 'older' : below(minor(max), at) ? 'newer' : null;
 }
+/** What is left of the feature batches that kit 0.8 removed. */
+function batchLeftovers(root, pkg) {
+  const config = read(join(root, 'iwsdk-agent-kit.config.json'));
+  const common = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' });
+  let batches = [];
+  if (common.status === 0) {
+    try { batches = readdirSync(join(resolve(root, common.stdout.trim()), 'agent-workflow', 'batches')); } catch { /* none */ }
+  }
+  return {
+    configKeys: config && typeof config === 'object' ? currentConfig(config).dropped : [],
+    agents: Object.keys(RETIRED_AGENTS).filter(path => existsSync(join(root, path))),
+    npmAlias: pkg.scripts?.agents === RETIRED_NPM_SCRIPTS.agents,
+    scripts: Object.entries(pkg.scripts ?? {}).filter(([name, value]) => RETIRED_NPM_SCRIPTS[name] !== value &&
+      /\biwsdk-agent-kit (batch|cache-audit)\b|\bnpm run agents\b/.test(value)).map(([name]) => name),
+    batches,
+  };
+}
 export function inspectProject(root = process.cwd()) {
   const pkg = read(join(root, 'package.json')) ?? {};
   const manifest = read(join(root, 'iwsdk.config.json'));
@@ -29,12 +45,11 @@ export function inspectProject(root = process.cwd()) {
     root, git: git.status === 0 ? git.stdout.trim() : null,
     node: process.version, language: existsSync(join(root, 'tsconfig.json')) ? 'TypeScript' : 'unknown',
     sdk, sdkVersion: sdkVersion(root, sdk['@iwsdk/core']), testedIwsdk: TESTED_IWSDK, scripts: pkg.scripts ?? {}, manifest: manifest ?? 'not found',
-    providerPolicy: readProviderPolicy(root, process.env, { allowUnresolved: true }),
-    promptSettings: readPromptSettings(root),
-    conductor: readConductorConfig(root),
+    harness: detectHarness(),
     capabilities: manifest?.world?.features ?? 'unknown',
     // Kit 0.6 and earlier copied the runner into scripts/ and added agents:* npm scripts; init migrates them.
     legacyRunner: existsSync(join(root, '.iwsdk-agent-kit.manifest.json')) || Object.keys(pkg.scripts ?? {}).some(name => name.startsWith('agents:')),
-    notes: ['IWSDK capabilities are detected, not modified', 'Unknown settings require manual verification', 'Provider isolation is strict; named backends are the fallback, while unresolved auto blocks worker execution'],
+    batchLeftovers: batchLeftovers(root, pkg),
+    notes: ['IWSDK capabilities are detected, not modified', 'Unknown settings require manual verification'],
   };
 }

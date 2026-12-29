@@ -5,11 +5,13 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { install, NPM_SCRIPTS, TEMPLATES, TEMPLATE_VERSIONS } from '../src/install.mjs';
+import { install, NPM_SCRIPTS } from '../src/install.mjs';
+import { inspectProject } from '../src/doctor.mjs';
+import { RETIRED_AGENTS } from '../src/retired.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const fixtures = fileURLToPath(new URL('./fixtures/kit-0.6/', import.meta.url));
-const kit = fileURLToPath(new URL('../', import.meta.url));
+const fixtures07 = fileURLToPath(new URL('./fixtures/kit-0.7/', import.meta.url));
 const manifest = root => join(root, '.iwsdk-agent-kit.manifest.json');
 const pkgScripts = root => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
 function project(scripts = {}) {
@@ -33,7 +35,7 @@ function installedBy06({ withManifest = true } = {}) {
   return root;
 }
 
-test('fresh install copies no runner, adds three npm aliases and is idempotent', () => {
+test('fresh install copies no runner, adds two npm aliases and is idempotent', () => {
   const root = project({ test: 'node --test' });
   const preview = install(root, { dryRun: true });
   assert.ok(preview.some(x => x.action === 'create'));
@@ -41,6 +43,7 @@ test('fresh install copies no runner, adds three npm aliases and is idempotent',
   install(root);
   assert.equal(existsSync(join(root, 'scripts')), false);
   assert.equal(existsSync(manifest(root)), false);
+  for (const path of [...Object.keys(RETIRED_AGENTS), 'iwsdk-agent-kit.config.json']) assert.equal(existsSync(join(root, path)), false, path);
   assert.deepEqual(pkgScripts(root), { test: 'node --test', ...NPM_SCRIPTS });
   assert.ok(install(root).every(x => x.action === 'unchanged'), 'second run changes nothing');
 });
@@ -60,7 +63,7 @@ test('0.6 install migrates: unmodified copies and manifest removed with backups,
   const root = installedBy06();
   const before = readdirSync(join(root, 'scripts'));
   const preview = install(root, { dryRun: true });
-  assert.equal(preview.filter(x => x.action === 'remove').length, before.length + 1, 'copies plus manifest');
+  assert.equal(preview.filter(x => x.action === 'remove').length, before.length + 1 + 3, 'copies, manifest and agent definitions');
   assert.deepEqual(readdirSync(join(root, 'scripts')), before, 'dry run removes nothing');
   const actions = install(root);
   assert.ok(!actions.some(x => x.action === 'conflict'), JSON.stringify(actions.filter(x => x.action === 'conflict')));
@@ -70,13 +73,9 @@ test('0.6 install migrates: unmodified copies and manifest removed with backups,
     assert.match(readFileSync(a.backup, 'utf8'), /0\.6 copy/);
   }
   assert.deepEqual(pkgScripts(root), { dev: 'vite', ...NPM_SCRIPTS }, 'old defaults removed, project scripts kept');
-  // Unmodified 0.6 agent definitions are brought up to date, with a backup.
-  for (const [, to] of TEMPLATES) {
-    const current = readFileSync(join(kit, 'templates', to), 'utf8');
-    const changed = current !== readFileSync(join(fixtures, to), 'utf8');
-    assert.ok(actions.some(x => x.path === join(root, to) && x.action === (changed ? 'update' : 'unchanged')), to);
-    if (changed) assert.ok(actions.some(x => x.path === join(root, to) && x.action === 'backup'), to);
-    assert.equal(readFileSync(join(root, to), 'utf8'), current);
+  for (const path of Object.keys(RETIRED_AGENTS)) {
+    assert.equal(existsSync(join(root, path)), false, path);
+    assert.ok(actions.some(x => x.path === join(root, path) && x.action === 'backup'), path);
   }
   assert.ok(install(root).every(x => x.action === 'unchanged'));
 });
@@ -129,23 +128,62 @@ test('symlinked copies and manifests are never followed', () => {
   assert.throws(() => install(root), /non-regular installer manifest/);
 });
 
-test('customized agent definitions and project commands are kept', () => {
-  const root = project({ dev: 'vite', postinstall: 'node custom.mjs', 'test:runtime': 'node game-smoke.mjs', runtime: 'my own runtime' });
-  mkdirSync(join(root, '.claude', 'agents'), { recursive: true });
-  writeFileSync(join(root, '.claude', 'agents', 'feature-engineer.md'), '# my own worker\n');
+test('project commands that share a name with the kit are kept', () => {
+  const root = project({ dev: 'vite', postinstall: 'node custom.mjs', 'test:runtime': 'node game-smoke.mjs', runtime: 'my own runtime', agents: 'my own agents' });
   const actions = install(root);
-  assert.ok(actions.some(x => x.action === 'conflict' && x.path.endsWith('.claude/agents/feature-engineer.md')));
   assert.ok(actions.some(x => x.action === 'conflict' && x.reason === 'Existing script runtime'));
-  assert.equal(readFileSync(join(root, '.claude', 'agents', 'feature-engineer.md'), 'utf8'), '# my own worker\n');
   const scripts = pkgScripts(root);
   assert.equal(scripts.runtime, 'my own runtime');
+  assert.equal(scripts.agents, 'my own agents');
   for (const name of ['dev', 'postinstall', 'test:runtime']) assert.ok(scripts[name]);
-  assert.equal(JSON.parse(readFileSync(join(root, 'iwsdk-agent-kit.config.json'), 'utf8')).agentExecution.subagentsEnabled, false);
 });
 
-test('every shipped agent definition is listed in templates/versions.json', () => {
-  // init only updates a project's copy that matches a listed version. Add the new hash when you change a template.
-  for (const [from, to] of TEMPLATES) {
-    assert.ok(TEMPLATE_VERSIONS[to]?.includes(hash(readFileSync(join(kit, from), 'utf8'))), `add sha256 of ${from} to templates/versions.json`);
+/** A project as kit 0.7 left it, with the default config and the owner's notes in AGENT_CONTEXT.md. */
+function installedBy07(config = {}) {
+  const root = project({ dev: 'vite', agents: 'iwsdk-agent-kit batch', ...NPM_SCRIPTS });
+  cpSync(fixtures07, root, { recursive: true });
+  const context = join(root, 'AGENT_CONTEXT.md');
+  writeFileSync(context, readFileSync(context, 'utf8').replace(/<!-- What are we building[^\n]*/, 'A racing game.'));
+  writeFileSync(join(root, 'AGENTS.md'), '# Mine\n\n<!-- iwsdk-agent-kit:start -->\nfeature workers and the conductor\n<!-- iwsdk-agent-kit:end -->\n');
+  writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), JSON.stringify({ version: 2, baseBranch: 'dev', backend: 'codex',
+    providerIsolation: 'strict', maxConcurrency: 2, agentExecution: { subagentsEnabled: false }, ...config }, null, 2));
+  return root;
+}
+
+test('0.7 install loses everything about batches, keeps the project\'s own words, and backs it all up', () => {
+  const root = installedBy07();
+  assert.equal(inspectProject(root).batchLeftovers.agents.length, 3);
+  const actions = install(root);
+  assert.ok(!actions.some(x => x.action === 'conflict'), JSON.stringify(actions.filter(x => x.action === 'conflict')));
+  for (const path of [...Object.keys(RETIRED_AGENTS), 'iwsdk-agent-kit.config.json']) {
+    assert.equal(existsSync(join(root, path)), false, path);
+    assert.ok(existsSync(actions.find(x => x.path === join(root, path) && x.action === 'backup').backup), path);
   }
+  assert.equal(existsSync(join(root, '.codex')), true, 'only the emptied agents folder goes');
+  assert.equal(existsSync(join(root, '.codex', 'agents')), false);
+  assert.deepEqual(pkgScripts(root), { dev: 'vite', ...NPM_SCRIPTS });
+  const context = readFileSync(join(root, 'AGENT_CONTEXT.md'), 'utf8');
+  assert.match(context, /A racing game\./);
+  for (const file of ['AGENT_CONTEXT.md', 'AGENTS.md']) {
+    assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /batch|worker|conductor|coordinator|backend/i, file);
+  }
+  assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /^# Mine\n/);
+  const left = inspectProject(root).batchLeftovers;
+  assert.deepEqual(left, { configKeys: [], agents: [], npmAlias: false, scripts: [], batches: [] });
+  assert.ok(install(root).every(x => x.action === 'unchanged'));
+});
+
+test('upgrading from 0.7 keeps shard settings, edited agent definitions and edited context', () => {
+  const smokeShards = { suite: 'scripts/test-runtime.mjs' };
+  const root = installedBy07({ verification: { portEnv: 'MY_PORT', workerFirstPort: 8101, smokeShards } });
+  writeFileSync(join(root, '.claude', 'agents', 'feature-engineer.md'), '# my own worker\n');
+  writeFileSync(join(root, 'AGENT_CONTEXT.md'), '# Notes\n\n## Handoff protocol\n\n- Ours.\n');
+  const actions = install(root);
+  assert.ok(!actions.some(x => x.action === 'conflict'));
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'iwsdk-agent-kit.config.json'), 'utf8')), { verification: { portEnv: 'MY_PORT', smokeShards } });
+  assert.equal(readFileSync(join(root, '.claude', 'agents', 'feature-engineer.md'), 'utf8'), '# my own worker\n');
+  assert.equal(readFileSync(join(root, 'AGENT_CONTEXT.md'), 'utf8'), '# Notes\n\n## Handoff protocol\n\n- Ours.\n');
+  writeFileSync(join(root, 'iwsdk-agent-kit.config.json'), '{ broken');
+  assert.ok(install(root).some(x => x.action === 'conflict' && x.path.endsWith('config.json')));
+  assert.equal(readFileSync(join(root, 'iwsdk-agent-kit.config.json'), 'utf8'), '{ broken');
 });

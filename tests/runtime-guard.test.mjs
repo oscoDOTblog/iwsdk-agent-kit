@@ -37,7 +37,7 @@ test('one process owns the browser/XR lock and a second process cannot interrupt
     assert.equal(runtimeStatus().locked, false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-test('the lease names the coordinating CLI, and odd markers never block it', async () => {
+test('the lease names the coding tool, and odd markers never block it', async () => {
   const root = isolated();
   const names = ['CLAUDECODE', 'OPENCODE_SESSION_ID', 'IWSDK_AGENT_COORDINATOR'];
   try {

@@ -27,7 +27,7 @@ test('output options preserve JSON for captured output and disable color when re
   assert.equal(outputOptions(['--pretty'],{isTTY:false},{}).color,false);
   assert.throws(()=>outputOptions(['--json','--verbose']),/cannot be combined/);
 });
-test('doctor displays actual features, solo policy and an advisory backend mismatch',()=>{
+test('doctor displays actual features, the coding tool and leftovers from feature batches',()=>{
   const root=fixture();
   try{
     writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"codex"}');
@@ -35,19 +35,17 @@ test('doctor displays actual features, solo policy and an advisory backend misma
     writeFileSync(join(root,'package-lock.json'),JSON.stringify({packages:{'node_modules/iwsdk-agent-kit':{resolved:'git+ssh://git@github.com/example/kit.git#abc'}}}));
     const pretty=run(root,'doctor','--pretty');
     assert.equal(pretty.status,0,pretty.stderr);
-    for(const text of ['IWSDK Agent Kit','1.1.0','Hand tracking','Physics','Solo','Backend mismatch: Codex vs Claude Code']) assert.ok(pretty.stdout.includes(text),text);
+    for(const text of ['IWSDK Agent Kit','1.1.0','Hand tracking','Physics','Claude Code','settings in iwsdk-agent-kit.config.json']) assert.ok(pretty.stdout.includes(text),text);
     assert.doesNotMatch(pretty.stdout,/SSH/);
     assert.doesNotMatch(pretty.stdout,/\x1b\[/);
     const raw=run(root,'doctor','--json');
     assert.equal(raw.status,0,raw.stderr);
-    assert.equal(JSON.parse(raw.stdout).providerPolicy.configuredBackend,'codex');
+    assert.equal(JSON.parse(raw.stdout).harness,'claude');
     assert.equal(JSON.parse(raw.stdout).warnings.length,1);
-    assert.match(JSON.parse(raw.stdout).warnings[0],/^Backend mismatch: Codex vs Claude Code/);
+    assert.match(JSON.parse(raw.stdout).warnings[0],/^Left over from feature batches, which kit 0\.8 removed: settings in/);
     assert.deepEqual(JSON.parse(run(root,'doctor').stdout),JSON.parse(raw.stdout));
     assert.match(run(root,'doctor','--verbose').stdout,/DETAILS/);
-    writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"auto","agentExecution":{"subagentsEnabled":true}}');
-    assert.match(run(root,'doctor','--pretty').stdout,/Delegation enabled/);
-    assert.match(run(root,'doctor','--pretty').stdout,/auto → Claude Code/);
+    writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"verification":{"portEnv":"MY_PORT"}}');
     assert.deepEqual(JSON.parse(run(root,'doctor').stdout).warnings,[]);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
@@ -58,24 +56,23 @@ test('init pretty preview is read-only and JSON action list is preserved',()=>{
     const preview=run(root,'init','--dry-run','--pretty');
     assert.equal(preview.status,0,preview.stderr);
     assert.match(preview.stdout,/Preview complete — no files written/);
-    assert.match(preview.stdout,/Agent definitions\s+3 to create/);
+    assert.match(preview.stdout,/Agent skills\s+4 to create/);
+    assert.doesNotMatch(preview.stdout,/Agent definitions/);
     assert.doesNotMatch(preview.stdout,/Old runner copies/);
     assert.equal(readFileSync(join(root,'package.json'),'utf8'),original);
     assert.equal(existsSync(join(root,'AGENTS.md')),false);
     const raw=run(root,'init','--dry-run','--json');
     assert.equal(raw.status,0,raw.stderr);
     assert.ok(JSON.parse(raw.stdout).some(a=>a.action==='create'));
-    assert.match(run(root,'init','--dry-run','--verbose').stdout,/\.claude\/agents\/feature-engineer\.md/);
+    assert.match(run(root,'init','--dry-run','--verbose').stdout,/\.claude\/skills\/iwsdk-runtime\/SKILL\.md/);
     const applied=run(root,'init','--pretty');
     assert.equal(applied.status,0,applied.stderr);
     assert.match(applied.stdout,/Installation complete/);
-    writeFileSync(join(root,'.claude/agents/feature-engineer.md'),'# locally modified\n');
-    writeFileSync(join(root,'.codex/agents/feature_engineer.toml'),'# locally modified\n');
+    writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{ broken');
     const conflict=run(root,'init','--pretty');
     assert.equal(conflict.status,2,conflict.stderr);
     assert.match(conflict.stdout,/CONFLICTS/);
-    assert.match(conflict.stdout,/feature-engineer\.md/);
-    assert.equal(readFileSync(join(root,'.claude/agents/feature-engineer.md'),'utf8'),'# locally modified\n');
+    assert.match(conflict.stdout,/iwsdk-agent-kit\.config\.json: Not a JSON object/);
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('init reports the removal of old runner copies',()=>{
@@ -86,14 +83,14 @@ test('init reports the removal of old runner copies',()=>{
   assert.match(formatInstall(actions,'/tmp/p'),/Installation complete/);
 });
 test('capability labels use sentence case and preserve acronyms',()=>{
-  const info={root:'/tmp/project',manifest:{world:{xr:{features:{handTracking:true,hitTest:true}}}},capabilities:{environmentRaycast:true,sceneUnderstanding:false,spatialUI:{}},providerPolicy:{mode:'strict'}};
+  const info={root:'/tmp/project',manifest:{world:{xr:{features:{handTracking:true,hitTest:true}}}},capabilities:{environmentRaycast:true,sceneUnderstanding:false,spatialUI:{}}};
   const report=formatDoctor(info);
   assert.match(report,/Enabled:  Hand tracking, Hit test, Environment raycast/);
   assert.match(report,/Disabled: Scene understanding/);
   assert.match(report,/Configured: Spatial UI/);
 });
 test('formatters sanitize project-controlled control characters and show conflict counts',()=>{
-  const info={root:'/tmp/project\x1b[2J',manifest:{},capabilities:{},providerPolicy:{mode:'strict'},sdk:{},scripts:{}};
+  const info={root:'/tmp/project\x1b[2J',manifest:{},capabilities:{},sdk:{},scripts:{}};
   assert.doesNotMatch(formatDoctor(info),/\x1b/);
   assert.match(formatDoctor(info,{color:true}),/\x1b\[/);
   const result=formatInstall([{path:'/tmp/project/scripts/file.mjs',action:'conflict',reason:'bad\x1b[2J'}],'/tmp/project',{dryRun:true});
@@ -122,7 +119,6 @@ test('doctor warns about an untested IWSDK, preferring the installed version, an
   const declare=version=>writeFileSync(join(root,'package.json'),JSON.stringify({name:'test-project',dependencies:{'@iwsdk/core':version}}));
   const warnings=()=>{ const r=run(root,'doctor','--json'); assert.equal(r.status,0,r.stderr); return JSON.parse(r.stdout).warnings; };
   try{
-    writeFileSync(join(root,'iwsdk-agent-kit.config.json'),'{"backend":"auto"}');
     assert.deepEqual(warnings(),[]);
     declare('99.0.0'); // an exact version counts before npm install
     assert.match(warnings()[0],/^IWSDK 99\.0\.0 is newer than the versions this kit was tested with/);
@@ -134,5 +130,20 @@ test('doctor warns about an untested IWSDK, preferring the installed version, an
     const pretty=run(root,'doctor','--pretty');
     assert.equal(pretty.status,0,pretty.stderr);
     assert.match(pretty.stdout,/WARNINGS\n  ! IWSDK 0\.1\.0 is older than/);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('doctor reports batches and scripts an older kit left, and init never deletes them',()=>{
+  const root=fixture();
+  try{
+    spawnSync('git',['init','-q'],{cwd:root});
+    const batch=join(root,'.git/agent-workflow/batches/toys');
+    mkdirSync(batch,{recursive:true});
+    const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
+    writeFileSync(join(root,'package.json'),JSON.stringify({...pkg,scripts:{plan:'npm run agents -- plan x.json'}}));
+    assert.equal(run(root,'init').status,0);
+    const warnings=JSON.parse(run(root,'doctor','--json').stdout).warnings;
+    assert.match(warnings.join('\n'),/removed kit command: plan/);
+    assert.match(warnings.join('\n'),/1 feature batch from an older kit \(toys\)/);
+    assert.ok(existsSync(batch));
   }finally{rmSync(root,{recursive:true,force:true});}
 });

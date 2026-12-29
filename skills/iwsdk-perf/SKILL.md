@@ -7,7 +7,7 @@ description: Measure and compare IWSDK frame rate (emulator page cadence or Ques
 
 <!-- Installed by iwsdk-agent-kit. init replaces this file and keeps a backup; put project notes in AGENT_CONTEXT.md. -->
 
-Captures are coordinator work: they need an uncontended GPU. Feature workers note performance-sensitive changes in their report instead.
+Captures need the GPU to themselves. If something else is using it, say that the change is performance-sensitive and leave the capture for later.
 
 ## Before measuring
 

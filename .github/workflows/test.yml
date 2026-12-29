@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
-      - name: Tests pass inside each coordinating CLI
+      - name: Tests pass inside each coding tool
         run: |
           CLAUDECODE=1 npm test
           OPENCODE=1 npm test
@@ -31,10 +31,10 @@ jobs:
           npm install --save-dev --no-audit --no-fund "$RUNNER_TEMP"/iwsdk-agent-kit-*.tgz
           npx iwsdk-agent-kit init --json > init.json
           test -f .claude/skills/iwsdk-runtime/SKILL.md && test -f .agents/skills/iwsdk-perf/SKILL.md
-          npm run agents -- mode
+          npx iwsdk-agent-kit doctor --pretty
           npm run runtime -- status
           node --input-type=module -e "await import('iwsdk-agent-kit/cli-sync'); await import('iwsdk-agent-kit/smoke-suite')"
-  # Installs follow release tags (github:oscoDOTblog/iwsdk-agent-kit#semver:^0.7.0), so every version that reaches main
+  # Installs follow release tags (github:oscoDOTblog/iwsdk-agent-kit#semver:^0.8.0), so every version that reaches main
   # with passing tests gets its tag. Pushes that keep the same version change nothing.
   tag:
     needs: test
