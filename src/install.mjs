@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync, readlink
 import { createHash } from 'node:crypto';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installMcp, mcpTracked, MCP_FILE, RULE_FILE } from './antigravity.mjs';
 import { currentConfig, RETIRED_AGENTS, RETIRED_CONTEXT, RETIRED_NPM_SCRIPTS } from './retired.mjs';
 const kitRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const managedStart = '<!-- iwsdk-agent-kit:start -->';
@@ -12,6 +13,7 @@ const guidance = `## IWSDK Agent Kit
 - Read AGENT_CONTEXT.md before changing code, and update it when something in it stops being true.
 - Check the installed IWSDK version and the project config before using an API. Never assume grabbing, locomotion or physics is enabled, and never invent SDK APIs.
 - Before any emulator, runtime smoke or GPU check, use the iwsdk-runtime skill; for FPS measurements, the iwsdk-perf skill. Never use, restart or stop a runtime you did not start, and never take over a headset.
+- If HANDOFF.md exists, or the user is switching tools or stopping mid-task, use the iwsdk-handoff skill.
 - Do not overwrite unrelated work or claim checks you did not run. Do not push, merge or deploy without approval.`;
 // IWSDK 1.0+ (and many projects) make CLAUDE.md load AGENTS.md, either as a link or with an `@AGENTS.md` import line.
 // Writing the kit's section into both files would then load it twice in Claude Code, or fail on the link.
@@ -83,8 +85,8 @@ const LEGACY_NPM_SCRIPTS = {
 export const NPM_SCRIPTS = Object.freeze({
   runtime: 'iwsdk-agent-kit runtime', perf: 'iwsdk-agent-kit perf',
 });
-// Kit-owned skills, installed where each harness looks: Claude Code reads .claude/skills, Codex and OpenCode .agents/skills.
-const SKILLS = ['iwsdk-runtime', 'iwsdk-perf'];
+// Kit-owned skills, installed where each harness looks: Claude Code reads .claude/skills; Codex, OpenCode and Antigravity .agents/skills.
+const SKILLS = ['iwsdk-runtime', 'iwsdk-perf', 'iwsdk-handoff'];
 export { SKILLS };
 
 function readManifest(root) {
@@ -211,9 +213,11 @@ export function install(root = process.cwd(), { dryRun = false, forceManaged = f
   } else write(contextPath, readFileSync(join(kitRoot, 'templates/AGENT_CONTEXT.md'), 'utf8'), 'create-only');
   const ignorePath = join(root, '.gitignore');
   const ignore = existsSync(ignorePath) ? readFileSync(ignorePath, 'utf8') : '';
-  if (!ignore.split(/\r?\n/).includes('.iwsdk-agent-kit-backups/')) {
-    write(ignorePath, ignore.trimEnd() + (ignore.trim() ? '\n' : '') + '.iwsdk-agent-kit-backups/\n');
-  }
+  const ignored = ['.iwsdk-agent-kit-backups/', 'HANDOFF.md', ...(mcpTracked(root) ? [] : [MCP_FILE])];
+  const missing = ignored.filter(line => !ignore.split(/\r?\n/).includes(line));
+  if (missing.length) write(ignorePath, ignore.trimEnd() + (ignore.trim() ? '\n' : '') + missing.join('\n') + '\n');
+  write(join(root, RULE_FILE), readFileSync(join(kitRoot, 'templates/antigravity/iwsdk-folder-rules.md'), 'utf8'));
+  installMcp(root, write, actions);
   const agentsPath = join(root, 'AGENTS.md');
   try { write(agentsPath, mergeSection(existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : '', guidance)); }
   catch (e) { actions.push({ path: agentsPath, action: 'conflict', reason: e.message }); }

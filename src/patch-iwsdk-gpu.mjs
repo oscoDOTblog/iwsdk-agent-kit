@@ -6,7 +6,7 @@
 // the original `gl` as an escape hatch.
 //
 // Idempotent and fail-soft: it changes a file only when the plugin's dist/ holds exactly one copy of the known line, so
-// an already-patched or reshaped plugin only prints a note. 1.1.0-rc.2 through 1.3.0-rc.0 all still launch Linux with
+// an already-patched or reshaped plugin only prints a note. 1.1.0-rc.2 through 1.4.0 all still launch Linux with
 // plain `gl` (1.3 moved the line into a hashed chunk, so every dist/*.js file is searched).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

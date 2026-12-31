@@ -60,6 +60,10 @@ npm run runtime -- run --wait-ms 120000 --require-server --gpu-check --require-h
 npm run runtime -- run --require-server --gpu-check -- node scripts/my-smoke.mjs
 ```
 
+## When the browser does not start
+
+On IWSDK 1.4, `dev up` exits 1 when only the browser failed, and the dev server keeps running. The guard still records that server, so `dev down` and the other commands know about it. Fix what the output names (often `npx playwright install chromium`), then run `npx iwsdk runtime recover`.
+
 ## Recovery
 
 If another process holds the runtime, check `npm run runtime -- status`. Never steal a live lease. If the recorded owner is dead, check for orphaned browser processes, then run `npm run runtime -- recover --approve`. A server record does not prove the server is alive, so check `dev status` and the real browser targets. Do not adopt an unguarded session or operate on another worktree.
@@ -68,8 +72,8 @@ If another process holds the runtime, check `npm run runtime -- status`. Never s
 
 `npm run runtime -- gpu` reports the WebGL renderer and a 3-second frame rate in the managed browser. It does not measure game-specific FPS or GPU allocation. Like `smoke`, it exits 1 on SwiftShader, llvmpipe and other software renderers, and the error includes the renderer it found.
 
-On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`, which falls back to SwiftShader at about 1 fps. `npm run runtime -- patch-gpu` switches the plugin's Linux default to `gl-egl`, which works headed and headless. It changes the file only when it finds exactly one copy of the known line (checked on 1.1.0-rc.2 through 1.3.0-rc.0). `IWSDK_GPU=gpu` keeps the original. The patch is not a postinstall hook, so run it again after reinstalling dependencies. `runtime shards` applies it in each shard worktree.
+On Linux, `@iwsdk/vite-plugin-dev` launches its headless browser with ANGLE `gl`, which falls back to SwiftShader at about 1 fps. `npm run runtime -- patch-gpu` switches the plugin's Linux default to `gl-egl`, which works headed and headless. It changes the file only when it finds exactly one copy of the known line (checked on 1.1.0-rc.2 through 1.4.0). `IWSDK_GPU=gpu` keeps the original. The patch is not a postinstall hook, so run it again after reinstalling dependencies. `runtime shards` applies it in each shard worktree.
 
 ## Limits
 
-This is not a kernel sandbox or a cross-machine lease. Raw IWSDK commands, scripts that skip the guard, and independently controlled headsets can bypass it. The workspace scope is not a GPU scheduler or a headset lock. The tests use a fake IWSDK CLI, not real browsers, GPUs or Quest headsets.
+This is not a kernel sandbox or a cross-machine lease. Raw IWSDK commands, scripts that skip the guard, and independently controlled headsets can bypass it. The workspace scope is not a GPU scheduler or a headset lock. `npm test` uses a fake IWSDK CLI. CI also runs a real browser, without a GPU. Neither covers Quest headsets.

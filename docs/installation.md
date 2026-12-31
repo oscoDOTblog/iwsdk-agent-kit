@@ -21,10 +21,12 @@ Check the dry run before applying it, then commit the changes to `package.json`,
 | Kit section of `AGENTS.md` (between `iwsdk-agent-kit` markers) | kit | Updated in place; your edits inside the markers are backed up |
 | `CLAUDE.md` | you | Created as `@AGENTS.md` if missing; left alone if it imports or links to AGENTS.md; otherwise the kit section is merged in |
 | `.claude/skills/iwsdk-*`, `.agents/skills/iwsdk-*` | kit | Updated, with a backup |
+| `.agents/rules/iwsdk-folder-rules.md` | kit | Updated, with a backup |
+| `.agents/mcp_config.json` | shared | IWSDK's servers are updated; your other servers and settings stay |
 | `AGENT_CONTEXT.md` | you | Created once. Later versions change only the kit's own unedited wording, with a backup |
 | npm scripts `runtime`, `perf` | kit | Added; an existing script with the same name is reported as a conflict |
 
-Backups go to `.iwsdk-agent-kit-backups/`, which `init` adds to `.gitignore`.
+`init` also adds `.iwsdk-agent-kit-backups/`, `.agents/mcp_config.json` and `HANDOFF.md` to `.gitignore`.
 
 ## Readable output
 
@@ -42,6 +44,21 @@ On a terminal, the default is a compact, colored report. Captured (non-TTY) outp
 Exit codes: 0 for success (doctor warnings are advisory, and are listed under `warnings` in the JSON report), 1 for errors, 2 for installer conflicts. Read the conflicts and the diff, and never treat exit code 2 as a complete upgrade.
 
 `doctor` also warns when the installed `@iwsdk/core` is older or newer than the versions this kit was tested with (`testedIwsdk` in the kit's `package.json`). Patch releases and prereleases count as their minor version, so 1.4.0-rc.3 is 1.4. The kit always runs the project's own IWSDK, so an untested version may work fine.
+
+## Antigravity
+
+Antigravity already reads the root `AGENTS.md` and `.agents/skills/`. `init` adds the two things it lacks:
+
+- **IWSDK's tools.** IWSDK registers its MCP servers for Claude Code, Codex, Cursor, Copilot and OpenCode, but not Antigravity. `init` writes them to `.agents/mcp_config.json`. The entries hold paths from your machine, so Git ignores the file. Run `init` again after a fresh clone or after moving the project; `doctor` tells you when the paths are out of date. If your project commits that file, `init` leaves it alone.
+- **Folder rules.** Antigravity does not load an `AGENTS.md` below the workspace folder, and IWSDK keeps rules in `src/`, `public/scenes/` and `public/ui/`. A short always-on rule tells it to read them.
+
+Then:
+
+1. Run `init` after `npm install`, so that IWSDK is there to register.
+2. Open the project's root folder in Antigravity and trust the workspace. Until you do, it blocks the project's MCP servers.
+3. If `.agents/skills/` has no `iwsdk-dev`, IWSDK's own skills were installed for other tools only. On IWSDK 1.2 or later, run `npx iwsdk agents sync --tools codex`: Codex and Antigravity read the same folder.
+
+This follows Antigravity's documentation. It has not been tried in Antigravity itself yet.
 
 ## Upgrading from 0.7
 

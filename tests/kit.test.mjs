@@ -33,6 +33,7 @@ test('installer preserves existing agent instructions and is idempotent', () => 
     assert.match(runtime,/^---\nname: iwsdk-runtime\ndescription: /);
     assert.match(runtime,/IWSDK_RUNTIME_SCOPE=workspace/);
     assert.match(runtime,/iwsdk-agent-kit\/cli-sync/);
+    assert.match(readFileSync(join(dir,skills,'iwsdk-handoff','SKILL.md'),'utf8'),/^---\nname: iwsdk-handoff\ndescription: /);
     assert.match(readFileSync(join(dir,skills,'iwsdk-perf','SKILL.md'),'utf8'),/npm run perf -- daily/);
   }
   assert.equal(existsSync(join(dir,'scripts')),false,'the runner stays in node_modules');
@@ -98,6 +99,7 @@ test('the coding tool is named only when exactly one is detected', async () => {
   assert.equal(detectHarness({}), null);
   assert.equal(detectHarness({ CODEX_THREAD_ID: 't1' }), 'codex');
   assert.equal(detectHarness({ CLAUDECODE: '1' }), 'claude');
+  assert.equal(detectHarness({ ANTIGRAVITY_AGENT: '1' }), 'antigravity');
   assert.equal(detectHarness({ CLAUDECODE: '0', OPENCODE: '1' }), 'opencode');
   assert.equal(detectHarness({ CLAUDECODE: '1', CODEX_THREAD_ID: 't1' }), null);
 });

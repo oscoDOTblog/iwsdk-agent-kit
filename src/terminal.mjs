@@ -35,6 +35,9 @@ export function doctorWarnings(info) {
   if (stale.length) warnings.push('Left over from feature batches, which kit 0.8 removed: ' + terminalText(stale.join(', ')) + '. Run init to clean up. It keeps agent definitions you edited.');
   if (left.scripts?.length) warnings.push('npm scripts that run a removed kit command: ' + terminalText(left.scripts.join(', ')) + '. Remove them.');
   if (left.batches?.length) warnings.push(left.batches.length + ' feature batch' + (left.batches.length === 1 ? '' : 'es') + ' from an older kit (' + terminalText(left.batches.join(', ')) + '). The kit no longer runs them and deletes nothing. See Upgrading from 0.7 in the installation guide.');
+  const agy = info.antigravity ?? {};
+  if (agy.mcp === 'stale' || (agy.mcp === 'missing' && info.harness === 'antigravity')) warnings.push("Antigravity can't reach IWSDK's tools: .agents/mcp_config.json " + (agy.mcp === 'stale' ? 'points to another folder or an old install' : 'is missing them') + '. Run init, then restart Antigravity.');
+  if (info.harness === 'antigravity' && !agy.iwsdkSkills) warnings.push("IWSDK's own skills are not in .agents/skills, where Antigravity looks. Run npx iwsdk agents sync --tools codex (IWSDK 1.2 or later).");
   const untested = sdkOutsideTested(info.sdkVersion);
   if (untested) warnings.push('IWSDK ' + terminalText(info.sdkVersion) + ' is ' + untested + ' than the versions this kit was tested with (' + TESTED_IWSDK.min + ' to ' + TESTED_IWSDK.max + '). It may still work; check the runtime commands first'
     + (untested === 'newer' ? ', or look for a kit update with npm update iwsdk-agent-kit.' : '.'));
@@ -83,6 +86,7 @@ const groups = [
   ['Old runner copies', path => path.startsWith('scripts/')],
   ['Agent definitions', path => /^\.(codex|claude|opencode)\/agents\//.test(path)],
   ['Agent skills', path => /^\.(claude|agents)\/skills\//.test(path)],
+  ['Antigravity setup', path => ['.agents/mcp_config.json','.agents/rules/iwsdk-folder-rules.md'].includes(path)],
   ['Project context', path => path === 'AGENT_CONTEXT.md'],
   ['Managed instructions', path => ['AGENTS.md','CLAUDE.md'].includes(path)],
   ['Project configuration', path => path === 'iwsdk-agent-kit.config.json'],

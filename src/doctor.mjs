@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { mcpStatus } from './antigravity.mjs';
 import { detectHarness } from './harness.mjs';
 import { currentConfig, RETIRED_AGENTS, RETIRED_NPM_SCRIPTS } from './retired.mjs';
 const read = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
@@ -46,6 +47,7 @@ export function inspectProject(root = process.cwd()) {
     node: process.version, language: existsSync(join(root, 'tsconfig.json')) ? 'TypeScript' : 'unknown',
     sdk, sdkVersion: sdkVersion(root, sdk['@iwsdk/core']), testedIwsdk: TESTED_IWSDK, scripts: pkg.scripts ?? {}, manifest: manifest ?? 'not found',
     harness: detectHarness(),
+    antigravity: { mcp: mcpStatus(root), iwsdkSkills: existsSync(join(root, '.agents/skills/iwsdk-dev')) },
     capabilities: manifest?.world?.features ?? 'unknown',
     // Kit 0.6 and earlier copied the runner into scripts/ and added agents:* npm scripts; init migrates them.
     legacyRunner: existsSync(join(root, '.iwsdk-agent-kit.manifest.json')) || Object.keys(pkg.scripts ?? {}).some(name => name.startsWith('agents:')),

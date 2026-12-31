@@ -172,6 +172,11 @@ export function inspectGpu({ requireHardware = false } = {}) {
     throw new Error('SwiftShader or other software renderer detected; a hardware GPU is required: ' + JSON.stringify(report));
   return report;
 }
+/** Whether IWSDK reports a running dev server for this worktree. */
+function serverRunning() {
+  const status = spawnSync(cli(), ['dev', 'status'], { encoding: 'utf8', timeout: 30000, maxBuffer: 8e6 });
+  try { return JSON.parse(status.stdout).data?.state?.running === true; } catch { return false; }
+}
 function recordServer(action) {
   const owner = { worktree: worktree(), action, port: Number(process.env.IWSDK_DEV_PORT || process.env.GK_DEV_PORT) || null,
     recordedAt: new Date().toISOString() };
@@ -219,6 +224,11 @@ export async function main(argv = process.argv.slice(2)) {
       if (!code) {
         if (sub === 'down') rmSync(serverPath(), { force: true });
         else console.log(JSON.stringify({ managedServer: recordServer(sub) }));
+      } else if (sub !== 'down' && serverRunning()) {
+        // IWSDK 1.4 exits 1 when only the browser failed to start. Its dev server is still up, so keep track of it.
+        console.log(JSON.stringify({ managedServer: recordServer(sub) }));
+        console.error('The dev server is running, but its browser did not start; the output above says why. ' +
+          'Fix that and run npx iwsdk runtime recover, or stop the server with npm run runtime -- dev down.');
       }
       return code;
     }

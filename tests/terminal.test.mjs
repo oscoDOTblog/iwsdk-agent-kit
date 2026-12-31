@@ -56,7 +56,7 @@ test('init pretty preview is read-only and JSON action list is preserved',()=>{
     const preview=run(root,'init','--dry-run','--pretty');
     assert.equal(preview.status,0,preview.stderr);
     assert.match(preview.stdout,/Preview complete — no files written/);
-    assert.match(preview.stdout,/Agent skills\s+4 to create/);
+    assert.match(preview.stdout,/Agent skills\s+6 to create/);
     assert.doesNotMatch(preview.stdout,/Agent definitions/);
     assert.doesNotMatch(preview.stdout,/Old runner copies/);
     assert.equal(readFileSync(join(root,'package.json'),'utf8'),original);

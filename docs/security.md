@@ -18,6 +18,7 @@ It never starts an agent or a paid model, pushes, merges, deploys, takes over a 
 
 ## Data the kit keeps
 
+- `HANDOFF.md` describes unfinished work and is git-ignored. `.agents/mcp_config.json` is too, because it holds paths from your machine.
 - `AGENT_CONTEXT.md` is usually committed. Keep credentials, private transcripts and personal data out of it.
 - Performance history lives under Git's common directory (`.git/agent-workflow/performance`). It stays on this machine and is never sent anywhere.
 - Backups of files `init` changed or removed are kept in `.iwsdk-agent-kit-backups/`, which is git-ignored. Inspect changes before committing.

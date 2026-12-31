@@ -192,3 +192,28 @@ test('GPU patch finds the Linux line in any dist file, applies once and never gu
     assert.equal(readFileSync(join(dist, 'index-abc123.js'), 'utf8'), line + line);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a dev server left running by a failed browser launch is recorded, a failed server is not', () => {
+  const project = mkdtempSync(join(tmpdir(), 'iwsdk-kit-dev-up-'));
+  try {
+    mkdirSync(join(project, 'node_modules', '.bin'), { recursive: true });
+    const bin = join(project, 'node_modules', '.bin', 'iwsdk');
+    const fake = running => { writeFileSync(bin, `#!/usr/bin/env node
+if (process.argv[3] === 'status') console.log(JSON.stringify({ ok: true, data: { state: { running: ${running} } } }));
+else process.exit(process.argv[3] === 'down' ? 0 : 1);
+`); chmodSync(bin, 0o755); };
+    const guard = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd: project, encoding: 'utf8', timeout: 20000,
+      env: { ...process.env, IWSDK_RUNTIME_GUARD_DIR: join(project, 'guard'), IWSDK_RUNTIME_SCOPE: 'workspace' } });
+    const recorded = () => JSON.parse(guard('status').stdout).server;
+    fake(false);
+    assert.equal(guard('dev', 'up').status, 1);
+    assert.equal(recorded(), null);
+    fake(true);
+    const up = guard('dev', 'up');
+    assert.equal(up.status, 1, 'the failure is still reported');
+    assert.match(up.stderr, /dev server is running, but its browser did not start/);
+    assert.equal(recorded().action, 'up');
+    assert.equal(guard('dev', 'down').status, 0);
+    assert.equal(recorded(), null);
+  } finally { rmSync(project, { recursive: true, force: true }); }
+});
